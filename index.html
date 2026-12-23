@@ -364,10 +364,19 @@
 
             <!-- Dock: Characters -->
             <div class="dock-pane" id="dock-chars" hidden>
-              <p class="hint-text">Tap a character to place them into this scene.</p>
+              <label for="quick-char-upload" class="btn btn-primary btn-block file-btn" id="btn-cast-upload-png">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16V4" />
+                  <path d="m7 9 5-5 5 5" />
+                  <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                </svg>
+                Upload Character PNG
+                <input type="file" id="quick-char-upload" class="sr-only" accept=".png,.webp,image/png,image/webp,image/*" />
+              </label>
+              <p class="hint-text">Tap a character below to place them into this scene.</p>
               <div class="asset-mini-grid" id="editor-char-tray"></div>
               <div class="inline-actions">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-goto-char-lib">+ Create / Upload PNG Character</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-goto-char-lib">+ Open Character Library</button>
               </div>
             </div>
 
@@ -477,6 +486,29 @@
         <div id="lib-pane-chars" class="lib-pane">
           <div class="two-col-grid">
             <div class="card">
+              <h3 class="card-title">Upload Character PNG</h3>
+              <p class="hint-text">Select a transparent PNG (or WebP) character directly from your Android phone storage. You can enter the name before or after picking the file.</p>
+              <form id="upload-char-form" class="form-stack" style="margin-top: 10px;">
+                <div class="field">
+                  <label for="upload-char-name">Character Name (Optional before upload)</label>
+                  <input type="text" id="upload-char-name" maxlength="50" placeholder="e.g., Ghost Girl PNG" />
+                </div>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="upload-char-cutout" />
+                  <span>Auto-remove solid background (keep off for transparent PNGs)</span>
+                </label>
+                <label for="upload-char-file" class="btn btn-primary btn-block file-btn" id="btn-lib-upload-png">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 16V4" />
+                    <path d="m7 9 5-5 5 5" />
+                    <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                  </svg>
+                  Upload Character PNG
+                  <input type="file" id="upload-char-file" class="sr-only" accept=".png,.webp,image/png,image/webp,image/*" />
+                </label>
+              </form>
+
+              <hr class="divider" />
               <h3 class="card-title">Create Consistent Cartoon Character</h3>
               <div class="char-builder-preview">
                 <img id="builder-char-preview" alt="Character preview" />
@@ -542,23 +574,6 @@
                   <button type="submit" class="btn btn-primary">Save to Library</button>
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-download-char-png">Download PNG</button>
                 </div>
-              </form>
-
-              <hr class="divider" />
-              <h3 class="card-title">Upload Transparent PNG Character</h3>
-              <form id="upload-char-form" class="form-stack">
-                <div class="field">
-                  <label for="upload-char-name">Character Name</label>
-                  <input type="text" id="upload-char-name" maxlength="50" placeholder="e.g., Ghost Girl PNG" />
-                </div>
-                <label class="checkbox-inline">
-                  <input type="checkbox" id="upload-char-cutout" />
-                  <span>Auto-remove solid corner background (for non-transparent images)</span>
-                </label>
-                <label class="btn btn-secondary btn-block file-btn">
-                  Choose PNG / WebP / Image from Device
-                  <input type="file" id="upload-char-file" class="sr-only" accept="image/png,image/webp,image/*" />
-                </label>
               </form>
             </div>
 
@@ -797,6 +812,33 @@
       </div>
 
       <div id="export-error-area" class="feedback-msg is-error" hidden></div>
+    </div>
+  </div>
+
+  <!-- Upload Character PNG Naming & Preview Modal -->
+  <div id="char-upload-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="char-upload-modal-title" hidden>
+    <div class="modal-panel" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 id="char-upload-modal-title">Save Uploaded Character</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-char-upload">Cancel</button>
+      </div>
+      <div class="char-builder-preview">
+        <img id="modal-char-upload-preview" alt="Uploaded character preview" />
+      </div>
+      <form id="modal-char-upload-form" class="form-stack">
+        <div class="field">
+          <label for="modal-char-upload-name">Character Name</label>
+          <input type="text" id="modal-char-upload-name" maxlength="50" placeholder="e.g., Ghost Girl" required />
+        </div>
+        <label class="checkbox-inline">
+          <input type="checkbox" id="modal-char-upload-cutout" />
+          <span>Auto-remove solid background color</span>
+        </label>
+        <div class="inline-actions" style="margin-top: 4px;">
+          <button type="submit" class="btn btn-secondary btn-sm" id="btn-modal-save-char" data-add="false">Save to Cast</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-modal-save-add-char" data-add="true">Save &amp; Add to Scene</button>
+        </div>
+      </form>
     </div>
   </div>
 

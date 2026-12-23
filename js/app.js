@@ -484,8 +484,20 @@
     exportResultVideo: document.getElementById("export-result-video"),
     exportResultMeta: document.getElementById("export-result-meta"),
     btnDownloadVideo: document.getElementById("btn-download-video"),
-    exportErrorArea: document.getElementById("export-error-area")
+    exportErrorArea: document.getElementById("export-error-area"),
+
+    // Quick Cast Upload & Naming Modal
+    quickCharUpload: document.getElementById("quick-char-upload"),
+    charUploadModal: document.getElementById("char-upload-modal"),
+    btnCancelCharUpload: document.getElementById("btn-cancel-char-upload"),
+    modalCharUploadPreview: document.getElementById("modal-char-upload-preview"),
+    modalCharUploadForm: document.getElementById("modal-char-upload-form"),
+    modalCharUploadName: document.getElementById("modal-char-upload-name"),
+    modalCharUploadCutout: document.getElementById("modal-char-upload-cutout"),
+    btnModalSaveAddChar: document.getElementById("btn-modal-save-add-char")
   };
+
+  let pendingCharUpload = null; // { file, previewUrl }
 
   function saveState() {
     try {
@@ -1168,11 +1180,42 @@
     }
   }
 
-  async function handleUploadCharacterPng(file, customName, autoCutout) {
+  function closeCharUploadModal() {
+    if (pendingCharUpload && pendingCharUpload.previewUrl) {
+      URL.revokeObjectURL(pendingCharUpload.previewUrl);
+    }
+    pendingCharUpload = null;
+    els.modalCharUploadPreview.removeAttribute("src");
+    els.modalCharUploadName.value = "";
+    els.modalCharUploadCutout.checked = false;
+    els.charUploadModal.hidden = true;
+  }
+
+  function openCharUploadModal(file, defaultCutout = false) {
     if (!file) return;
     if (!isImageFile(file)) {
-      showBanner("Please choose a PNG, WebP, or image file.", "error");
+      showBanner("Please select a PNG, WebP, or image file.", "error");
       return;
+    }
+    closeCharUploadModal();
+    const previewUrl = URL.createObjectURL(file);
+    pendingCharUpload = { file, previewUrl };
+    els.modalCharUploadPreview.src = previewUrl;
+    const guessedName = (file.name || "Character").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 48);
+    els.modalCharUploadName.value = guessedName || "Custom Character";
+    els.modalCharUploadCutout.checked = Boolean(defaultCutout);
+    els.charUploadModal.hidden = false;
+    setTimeout(() => {
+      els.modalCharUploadName.focus();
+      els.modalCharUploadName.select();
+    }, 50);
+  }
+
+  async function handleUploadCharacterPng(file, customName, autoCutout, addToScene = false) {
+    if (!file) return null;
+    if (!isImageFile(file)) {
+      showBanner("Please choose a PNG, WebP, or image file.", "error");
+      return null;
     }
     try {
       let blob = file;
@@ -1187,7 +1230,7 @@
       customUrlMap.set(mediaId, url);
       await R.registerImageBlobUrl(mediaId, url);
 
-      state.characters.unshift({
+      const charObj = {
         id: uid("char"),
         name,
         role: "Custom PNG",
@@ -1195,13 +1238,24 @@
         mediaId,
         notes: autoCutout ? "Uploaded with auto-transparent background." : "Uploaded transparent PNG character.",
         builtIn: false
-      });
+      };
+      state.characters.unshift(charObj);
       saveState();
       renderLibrary();
       renderEditorDock();
-      showBanner(`Added PNG character "${name}" to your reusable library.`, "success");
+      renderProjects();
+
+      if (addToScene) {
+        addLayerToActiveScene("character", charObj.id);
+        switchTab("editor");
+        showBanner(`Saved "${name}" to Cast & added to scene!`, "success");
+      } else {
+        showBanner(`Added PNG character "${name}" to your reusable Cast library.`, "success");
+      }
+      return charObj;
     } catch (err) {
       showBanner(`Character upload failed: ${err.message || err}`, "error");
+      return null;
     }
   }
 
@@ -1816,6 +1870,34 @@
       e.target.value = "";
     });
     els.btnOpenBgGen.addEventListener("click", () => { switchTab("library"); switchLibrarySubtab("bgs"); });
+    els.quickCharUpload.addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) openCharUploadModal(f, false);
+      e.target.value = "";
+    });
+    els.btnCancelCharUpload.addEventListener("click", closeCharUploadModal);
+    els.charUploadModal.addEventListener("click", (e) => {
+      if (e.target === els.charUploadModal) closeCharUploadModal();
+    });
+    els.modalCharUploadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!pendingCharUpload) return;
+      const name = els.modalCharUploadName.value.trim();
+      if (!name) { els.modalCharUploadName.focus(); return; }
+      const { file } = pendingCharUpload;
+      const cutout = els.modalCharUploadCutout.checked;
+      closeCharUploadModal();
+      await handleUploadCharacterPng(file, name, cutout, false);
+    });
+    els.btnModalSaveAddChar.addEventListener("click", async () => {
+      if (!pendingCharUpload) return;
+      const name = els.modalCharUploadName.value.trim();
+      if (!name) { els.modalCharUploadName.focus(); return; }
+      const { file } = pendingCharUpload;
+      const cutout = els.modalCharUploadCutout.checked;
+      closeCharUploadModal();
+      await handleUploadCharacterPng(file, name, cutout, true);
+    });
     els.editorCharTray.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-add-char]");
       if (btn) addLayerToActiveScene("character", btn.dataset.addChar);
@@ -1911,9 +1993,17 @@
     });
 
     els.uploadCharFile.addEventListener("change", (e) => {
-      handleUploadCharacterPng(e.target.files[0], els.uploadCharName.value.trim(), els.uploadCharCutout.checked);
+      const file = e.target.files && e.target.files[0];
+      const typedName = els.uploadCharName.value.trim();
+      const cutout = els.uploadCharCutout.checked;
       e.target.value = "";
-      els.uploadCharName.value = "";
+      if (!file) return;
+      if (!typedName) {
+        openCharUploadModal(file, cutout);
+      } else {
+        handleUploadCharacterPng(file, typedName, cutout, false);
+        els.uploadCharName.value = "";
+      }
     });
 
     els.charactersGrid.addEventListener("click", async (e) => {
