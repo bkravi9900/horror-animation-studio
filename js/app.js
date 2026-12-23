@@ -526,11 +526,47 @@
     aiRunStatus: document.getElementById("ai-run-status"),
     aiChecklist: document.getElementById("ai-pipeline-checklist"),
     aiTranscriptWrap: document.getElementById("ai-transcript-wrap"),
-    aiTranscriptList: document.getElementById("ai-transcript-list")
+    aiTranscriptList: document.getElementById("ai-transcript-list"),
+
+    // Audio Tab Automatic AI Video (1080x1920 MP4)
+    avBackendBadge: document.getElementById("av-backend-badge"),
+    avBackendMsg: document.getElementById("av-backend-msg"),
+    avOptMusic: document.getElementById("av-opt-music"),
+    avOptSubs: document.getElementById("av-opt-subs"),
+    btnGenerateAiVideo: document.getElementById("btn-generate-ai-video"),
+    btnCancelAiVideo: document.getElementById("btn-cancel-ai-video"),
+    avProgressWrap: document.getElementById("av-progress-wrap"),
+    avProgressMessage: document.getElementById("av-progress-message"),
+    avProgressMeta: document.getElementById("av-progress-meta"),
+    avProgressFill: document.getElementById("av-progress-fill"),
+    avStagesList: document.getElementById("av-stages-list"),
+    avErrorBox: document.getElementById("av-error-box"),
+    avResultWrap: document.getElementById("av-result-wrap"),
+    avResultTitle: document.getElementById("av-result-title"),
+    avResultVideo: document.getElementById("av-result-video"),
+    avResultMeta: document.getElementById("av-result-meta"),
+    avStorageNote: document.getElementById("av-storage-note"),
+    btnDownloadAiMp4: document.getElementById("btn-download-ai-mp4"),
+    avStorySummary: document.getElementById("av-story-summary"),
+    avStorySummaryTitle: document.getElementById("av-story-summary-title"),
+    avStorySummaryBody: document.getElementById("av-story-summary-body")
   };
 
   let pendingCharUpload = null; // { file, previewUrl }
-  let aiHealth = { connected: false, aiConfigured: false, url: "", capabilities: {} };
+  let aiHealth = {
+    checking: true,
+    connected: false,
+    aiConfigured: false,
+    ffmpegAvailable: false,
+    ffprobeAvailable: false,
+    devanagariFontAvailable: false,
+    url: "",
+    capabilities: {}
+  };
+  let videoJobPollTimer = null;
+  let activeVideoJobId = null;
+  let activeVideoJobData = null;
+  let videoJobBusy = false;
 
   function saveState() {
     try {
@@ -692,6 +728,7 @@
       renderStoryboard();
     } else if (tabName === "audio") {
       hydrateActiveAudio();
+      renderAutoVideoCard();
     } else if (tabName === "projects") {
       renderProjects();
     } else if (tabName === "ai") {
@@ -1367,6 +1404,7 @@
       els.btnRemoveAudio.hidden = true;
       els.audioElement.removeAttribute("src");
       els.audioElement.load();
+      renderAutoVideoCard();
       return;
     }
     els.audioEmptyState.hidden = true;
@@ -1394,6 +1432,7 @@
 
     if (buf) AS.drawWaveformFromArrayBuffer(els.audioWaveform, buf);
     else AS.drawFallbackWaveform(els.audioWaveform, meta.source === "url" ? "Audio URL loaded" : "Saved audio ready");
+    renderAutoVideoCard();
   }
 
   async function hydrateActiveAudio() {
@@ -1441,6 +1480,7 @@
       displayAudioTrack(blob, proj.audio, buf);
       renderProjects();
       renderStoryboard();
+      renderAutoVideoCard();
       setAudioFeedback(`Loaded "${file.name}" (${formatBytes(file.size)}) and saved locally.`, "success");
     } catch (err) {
       setAudioFeedback(`Could not load audio: ${err.message || err}`, "error");
@@ -2200,6 +2240,13 @@
     });
     els.btnAiGotoAudio.addEventListener("click", () => switchTab("audio"));
     els.btnAiGenerate.addEventListener("click", runRealAiPipeline);
+
+    if (els.btnGenerateAiVideo) {
+      els.btnGenerateAiVideo.addEventListener("click", startAutoVideoJob);
+    }
+    if (els.btnCancelAiVideo) {
+      els.btnCancelAiVideo.addEventListener("click", cancelAutoVideoJob);
+    }
   }
 
   function setFeedbackEl(el, message, type = "") {
@@ -2208,6 +2255,244 @@
     el.textContent = message;
     el.className = "feedback-msg" + (type ? ` is-${type}` : "");
     el.hidden = false;
+  }
+
+  function stopVideoJobPolling() {
+    if (videoJobPollTimer) {
+      clearTimeout(videoJobPollTimer);
+      videoJobPollTimer = null;
+    }
+  }
+
+  function renderAutoVideoCard() {
+    if (!els.btnGenerateAiVideo || !els.avBackendBadge) return;
+    const proj = getActiveProject();
+    const hasLocalAudio = Boolean(proj && proj.audio && proj.audio.source === "file");
+    const videoReady = Boolean(
+      aiHealth.connected &&
+      aiHealth.aiConfigured &&
+      aiHealth.ffmpegAvailable &&
+      aiHealth.ffprobeAvailable
+    );
+
+    if (aiHealth.checking) {
+      els.avBackendBadge.textContent = "Checking...";
+      els.avBackendBadge.className = "badge";
+      els.avBackendMsg.textContent = "Checking Render backend health & FFmpeg MP4 readiness...";
+    } else if (!aiHealth.connected) {
+      els.avBackendBadge.textContent = "Offline";
+      els.avBackendBadge.className = "badge badge-accent";
+      els.avBackendMsg.textContent = "Could not reach Render backend. Open AI Studio tab to retry connection.";
+    } else if (!aiHealth.aiConfigured) {
+      els.avBackendBadge.textContent = "Missing Key";
+      els.avBackendBadge.className = "badge badge-warning";
+      els.avBackendMsg.textContent = "Backend connected, but GEMINI_API_KEY is missing in Render env vars.";
+    } else if (!aiHealth.ffmpegAvailable || !aiHealth.ffprobeAvailable) {
+      els.avBackendBadge.textContent = "Needs Redeploy";
+      els.avBackendBadge.className = "badge badge-warning";
+      els.avBackendMsg.textContent =
+        "Gemini is connected, but FFmpeg is not installed on the live Render container yet. Redeploy Render with the updated backend/Dockerfile to enable 1080×1920 MP4 rendering.";
+    } else {
+      els.avBackendBadge.textContent = "MP4 Ready";
+      els.avBackendBadge.className = "badge badge-success";
+      const subNote = aiHealth.devanagariFontAvailable ? "Devanagari captions ready" : "Captions skipped (no Hindi font)";
+      els.avBackendMsg.textContent =
+        `Connected (${aiHealth.textModel} + ${aiHealth.imageModel} + FFmpeg) • ${subNote} • max ${aiHealth.maxUploadMb || 50} MB.`;
+    }
+
+    const canStart = Boolean(videoReady && hasLocalAudio && !videoJobBusy);
+    els.btnGenerateAiVideo.disabled = !canStart;
+    if (videoJobBusy) {
+      els.btnGenerateAiVideo.textContent = "GENERATING VIDEO...";
+    } else if (!hasLocalAudio) {
+      els.btnGenerateAiVideo.textContent = "UPLOAD MP3 / WAV TO GENERATE AI VIDEO";
+    } else if (!videoReady && aiHealth.connected && aiHealth.aiConfigured && !aiHealth.ffmpegAvailable) {
+      els.btnGenerateAiVideo.textContent = "GENERATE AI VIDEO (REDEPLOY BACKEND FOR FFMPEG)";
+    } else if (!aiHealth.connected) {
+      els.btnGenerateAiVideo.textContent = "GENERATE AI VIDEO (BACKEND OFFLINE)";
+    } else {
+      els.btnGenerateAiVideo.textContent = "GENERATE AI VIDEO";
+    }
+    if (els.btnCancelAiVideo) {
+      els.btnCancelAiVideo.hidden = !videoJobBusy;
+    }
+  }
+
+  function renderAutoVideoJobState(job) {
+    if (!job || !els.avProgressWrap) return;
+    activeVideoJobData = job;
+    els.avProgressWrap.hidden = false;
+    const pct = Math.max(0, Math.min(100, Number(job.progress) || 0));
+    els.avProgressFill.style.width = `${pct}%`;
+    els.avProgressMessage.textContent = job.message || "Working...";
+    els.avProgressMeta.textContent = `${pct}% • ${Number(job.elapsedSec) || 0}s`;
+
+    const stages = job.stages || {};
+    const statusLabels = {
+      pending: "Pending",
+      running: "Running",
+      done: "Done",
+      failed: "Failed"
+    };
+    els.avStagesList.querySelectorAll("[data-av-stage]").forEach((li) => {
+      const key = li.dataset.avStage;
+      const st = stages[key] || { status: "pending", detail: "Waiting" };
+      li.classList.remove("is-running", "is-done", "is-failed");
+      if (st.status === "running") li.classList.add("is-running");
+      else if (st.status === "done") li.classList.add("is-done");
+      else if (st.status === "failed") li.classList.add("is-failed");
+      const detailEl = li.querySelector(".av-stage-info span");
+      const stateEl = li.querySelector(".av-stage-state");
+      if (detailEl && st.detail) detailEl.textContent = st.detail;
+      if (stateEl) stateEl.textContent = statusLabels[st.status] || st.status;
+    });
+
+    if (job.status === "failed" || job.status === "cancelled") {
+      const stageLabel = (job.failedStage && stages[job.failedStage] && stages[job.failedStage].label) || job.failedStage || "pipeline";
+      setFeedbackEl(
+        els.avErrorBox,
+        job.status === "cancelled"
+          ? "Video generation job was cancelled."
+          : `Failed during ${stageLabel}: ${job.error || "Unknown error."}`,
+        "error"
+      );
+      els.avResultWrap.hidden = true;
+    } else if (job.status === "completed" && job.output) {
+      setFeedbackEl(els.avErrorBox, "", "");
+      const AP = window.StudioAIPipeline;
+      const previewUrl = AP.getVideoUrl(aiHealth.url || AP.getBackendUrl(), job.jobId, false);
+      const downloadUrl = AP.getVideoUrl(aiHealth.url || AP.getBackendUrl(), job.jobId, true);
+      els.avResultWrap.hidden = false;
+      els.avResultTitle.textContent = job.title ? `${job.title} — 9:16 MP4` : "Generated 9:16 MP4 Video";
+      if (els.avResultVideo.getAttribute("src") !== previewUrl) {
+        els.avResultVideo.src = previewUrl;
+        els.avResultVideo.load();
+      }
+      els.btnDownloadAiMp4.href = downloadUrl;
+      els.btnDownloadAiMp4.setAttribute("download", job.output.filename || "hindi-horror-story-9x16.mp4");
+
+      const sizeMb = (Number(job.output.sizeBytes) / (1024 * 1024)).toFixed(2);
+      const dur = Number(job.output.durationSec || 0).toFixed(1);
+      const audDur = Number(job.output.audioDurationSec || job.audioDurationSec || 0).toFixed(1);
+      const pills = [
+        `${job.output.width}×${job.output.height}`,
+        `${dur}s (audio ${audDur}s)`,
+        `${sizeMb} MB`,
+        `${job.output.videoCodec || "h264"} / ${job.output.audioCodec || "aac"}`,
+        job.output.musicIncluded ? "With soft BG music" : "Original audio only"
+      ];
+      els.avResultMeta.innerHTML = pills.map((p) => `<span class="badge">${escapeHtml(p)}</span>`).join("");
+
+      if (job.story && Array.isArray(job.story.scenes) && job.story.scenes.length) {
+        els.avStorySummary.hidden = false;
+        els.avStorySummaryTitle.textContent = `View Hindi Transcript & ${job.story.scenes.length} Scenes`;
+        const charText = (job.characters || []).map((c) => c.name).filter(Boolean).join(", ");
+        const headerHtml = charText ? `<div class="layer-row"><div class="layer-row-info"><strong>Consistent Cast</strong><span>${escapeHtml(charText)}</span></div></div>` : "";
+        const sceneHtml = job.story.scenes
+          .map(
+            (s) =>
+              `<div class="layer-row"><div class="layer-row-info"><strong>Scene ${s.index + 1}: ${escapeHtml(s.title)} (${Number(s.startSec).toFixed(1)}s–${Number(s.endSec).toFixed(1)}s)</strong><span>${escapeHtml(s.caption || s.backgroundPrompt || "")}</span></div></div>`
+          )
+          .join("");
+        els.avStorySummaryBody.innerHTML = headerHtml + sceneHtml;
+      } else {
+        els.avStorySummary.hidden = true;
+      }
+    } else {
+      setFeedbackEl(els.avErrorBox, "", "");
+      els.avResultWrap.hidden = true;
+    }
+  }
+
+  async function pollAutoVideoJob(jobId, missCount = 0) {
+    stopVideoJobPolling();
+    if (!jobId || !window.StudioAIPipeline) return;
+    const AP = window.StudioAIPipeline;
+    const baseUrl = aiHealth.url || AP.getBackendUrl();
+    try {
+      const job = await AP.getVideoJob(baseUrl, jobId);
+      activeVideoJobId = jobId;
+      renderAutoVideoJobState(job);
+      if (job.status === "queued" || job.status === "running") {
+        videoJobBusy = true;
+        renderAutoVideoCard();
+        videoJobPollTimer = setTimeout(() => pollAutoVideoJob(jobId, 0), 2500);
+      } else {
+        videoJobBusy = false;
+        renderAutoVideoCard();
+      }
+    } catch (err) {
+      if (err && err.httpStatus === 404) {
+        videoJobBusy = false;
+        activeVideoJobId = null;
+        const proj = getActiveProject();
+        if (proj && proj.lastVideoJobId === jobId) {
+          proj.lastVideoJobId = null;
+          saveState();
+        }
+        renderAutoVideoCard();
+        return;
+      }
+      if (missCount < 6) {
+        videoJobPollTimer = setTimeout(() => pollAutoVideoJob(jobId, missCount + 1), 3500);
+      } else {
+        videoJobBusy = false;
+        setFeedbackEl(els.avErrorBox, `Lost connection while checking job progress: ${err.message || err}`, "error");
+        renderAutoVideoCard();
+      }
+    }
+  }
+
+  async function startAutoVideoJob() {
+    if (!window.StudioAIPipeline) return;
+    const proj = getActiveProject();
+    const AP = window.StudioAIPipeline;
+    const baseUrl = aiHealth.url || AP.getBackendUrl();
+    setFeedbackEl(els.avErrorBox, "", "");
+
+    const audioRec = await AS.loadBlob(proj.id).catch(() => null);
+    if (!audioRec || !audioRec.blob) {
+      setFeedbackEl(els.avErrorBox, "Upload a Hindi MP3 or WAV audio file above first.", "error");
+      return;
+    }
+
+    stopVideoJobPolling();
+    videoJobBusy = true;
+    els.avResultWrap.hidden = true;
+    els.avProgressWrap.hidden = false;
+    els.avProgressFill.style.width = "2%";
+    els.avProgressMessage.textContent = "Uploading audio to Render backend...";
+    els.avProgressMeta.textContent = "Starting...";
+    renderAutoVideoCard();
+
+    try {
+      const job = await AP.startVideoJob(baseUrl, audioRec.blob, audioRec.fileName || (proj.audio && proj.audio.name) || "story.mp3", {
+        title: proj.title || "",
+        includeMusic: els.avOptMusic ? els.avOptMusic.checked : true,
+        burnSubtitles: els.avOptSubs ? els.avOptSubs.checked : true
+      });
+      activeVideoJobId = job.jobId;
+      proj.lastVideoJobId = job.jobId;
+      saveState();
+      renderAutoVideoJobState(job);
+      pollAutoVideoJob(job.jobId, 0);
+    } catch (err) {
+      videoJobBusy = false;
+      setFeedbackEl(els.avErrorBox, `Could not start video generation: ${err.message || err}`, "error");
+      renderAutoVideoCard();
+    }
+  }
+
+  async function cancelAutoVideoJob() {
+    if (!activeVideoJobId || !window.StudioAIPipeline) return;
+    const AP = window.StudioAIPipeline;
+    const baseUrl = aiHealth.url || AP.getBackendUrl();
+    try {
+      await AP.cancelVideoJob(baseUrl, activeVideoJobId);
+      setFeedbackEl(els.avErrorBox, "Cancellation requested — stopping after current step.", "");
+    } catch (err) {
+      setFeedbackEl(els.avErrorBox, `Cancel failed: ${err.message || err}`, "error");
+    }
   }
 
   function renderAiStudio() {
@@ -2254,26 +2539,44 @@
 
   async function checkAiBackendConnection(rawUrl) {
     if (!window.StudioAIPipeline) return;
+    aiHealth.checking = true;
+    renderAutoVideoCard();
     setFeedbackEl(els.aiConnectionMsg, "Checking /api/health... (Render Free may take up to ~60s to wake up.)", "");
     try {
       const info = await window.StudioAIPipeline.checkHealth(rawUrl);
       window.StudioAIPipeline.setBackendUrl(info.url);
-      aiHealth = { connected: true, ...info };
+      aiHealth = { checking: false, connected: true, ...info };
       if (info.aiConfigured) {
         const caps = Object.entries(info.capabilities || {}).filter(([, v]) => v).map(([k]) => k).join(", ");
+        const ffNote = info.ffmpegAvailable ? "FFmpeg MP4 rendering enabled." : "FFmpeg NOT yet deployed on Render — push backend update to enable MP4 export.";
         setFeedbackEl(
           els.aiConnectionMsg,
-          `Connected to ${info.url}. AI ready (${info.textModel}, ${info.imageModel})${caps ? ` — enabled: ${caps}.` : "."}`,
-          "success"
+          `Connected to ${info.url}. AI ready (${info.textModel}, ${info.imageModel})${caps ? ` — enabled: ${caps}.` : "."} ${ffNote}`,
+          info.ffmpegAvailable ? "success" : ""
         );
       } else {
         setFeedbackEl(els.aiConnectionMsg, "Backend reachable, but GEMINI_API_KEY is not configured in Render environment variables yet.", "error");
       }
+      // Resume tracking last video job for this project if still present on server
+      const proj = getActiveProject();
+      if (proj && proj.lastVideoJobId && !videoJobBusy && !activeVideoJobData) {
+        pollAutoVideoJob(proj.lastVideoJobId, 0);
+      }
     } catch (err) {
-      aiHealth = { connected: false, aiConfigured: false, url: "", capabilities: {} };
+      aiHealth = {
+        checking: false,
+        connected: false,
+        aiConfigured: false,
+        ffmpegAvailable: false,
+        ffprobeAvailable: false,
+        devanagariFontAvailable: false,
+        url: "",
+        capabilities: {}
+      };
       setFeedbackEl(els.aiConnectionMsg, `Connection failed: ${err.message || err}`, "error");
     }
     renderAiStudio();
+    renderAutoVideoCard();
   }
 
   async function runRealAiPipeline() {
@@ -2436,6 +2739,7 @@
     hydrateActiveAudio();
     hydrateCustomMedia();
     renderAiStudio();
+    renderAutoVideoCard();
     if (window.StudioAIPipeline && window.StudioAIPipeline.getBackendUrl()) {
       checkAiBackendConnection(window.StudioAIPipeline.getBackendUrl());
     }

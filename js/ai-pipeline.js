@@ -1,5 +1,5 @@
 /* Real AI Audio-to-Animation Pipeline Client
- * Talks ONLY to a user-configured HTTPS backend proxy (never stores secret API keys on GitHub Pages).
+ * Talks ONLY to the configured HTTPS backend proxy (never stores secret API keys on GitHub Pages).
  */
 (function (global) {
   "use strict";
@@ -57,6 +57,13 @@
       return {
         url: base,
         aiConfigured: Boolean(data.aiConfigured),
+        ffmpegAvailable: Boolean(data.ffmpegAvailable),
+        ffprobeAvailable: Boolean(data.ffprobeAvailable),
+        devanagariFontAvailable: Boolean(data.devanagariFontAvailable),
+        maxUploadMb: Number(data.maxUploadMb) || 20,
+        activeJobs: Number(data.activeJobs) || 0,
+        jobTtlMinutes: Number(data.jobTtlMinutes) || 120,
+        storageMode: data.storageMode || "ephemeral_disk",
         capabilities: data.capabilities || {},
         textModel: data.textModel || "",
         imageModel: data.imageModel || ""
@@ -71,6 +78,72 @@
     }
   }
 
+  /* Async automatic Audio -> Complete 1080x1920 9:16 Animated MP4 */
+  async function startVideoJob(backendUrl, audioBlob, fileName, options = {}) {
+    const base = validateBackendUrl(backendUrl);
+    const fd = new FormData();
+    fd.append("audio", audioBlob, fileName || "story.mp3");
+    if (options.title) fd.append("title", options.title);
+    fd.append("includeMusic", options.includeMusic === false ? "false" : "true");
+    fd.append("burnSubtitles", options.burnSubtitles === false ? "false" : "true");
+    if (options.maxScenes) fd.append("maxScenes", String(options.maxScenes));
+
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 90000) : null;
+    try {
+      const res = await fetch(`${base}/api/jobs/generate-video`, {
+        method: "POST",
+        body: fd,
+        signal: controller ? controller.signal : undefined
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.ok || !data.jobId) {
+        if (res.status === 404) {
+          throw new Error(
+            "The live Render backend does not have /api/jobs/generate-video yet. Push & redeploy the updated backend Dockerfile to Render."
+          );
+        }
+        throw new Error((data && data.error) || `Could not start video job (HTTP ${res.status}).`);
+      }
+      return data;
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Upload timed out while sending audio to backend. Check connection or try a smaller MP3.");
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function getVideoJob(backendUrl, jobId) {
+    const base = validateBackendUrl(backendUrl);
+    const res = await fetch(`${base}/api/jobs/${encodeURIComponent(jobId)}`, { method: "GET" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok) {
+      const err = new Error((data && data.error) || `Failed to fetch job status (HTTP ${res.status}).`);
+      err.httpStatus = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  async function cancelVideoJob(backendUrl, jobId) {
+    const base = validateBackendUrl(backendUrl);
+    const res = await fetch(`${base}/api/jobs/${encodeURIComponent(jobId)}`, { method: "DELETE" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || `Failed to cancel job (HTTP ${res.status}).`);
+    }
+    return data;
+  }
+
+  function getVideoUrl(backendUrl, jobId, download = false) {
+    const base = validateBackendUrl(backendUrl);
+    return `${base}/api/jobs/${encodeURIComponent(jobId)}/video${download ? "?download=1" : ""}`;
+  }
+
+  /* Legacy synchronous helpers preserved for AI Studio tab */
   async function analyzeAudio(backendUrl, audioBlob, fileName, title = "") {
     const base = validateBackendUrl(backendUrl);
     const fd = new FormData();
@@ -137,6 +210,10 @@
     resetBackendUrl,
     validateBackendUrl,
     checkHealth,
+    startVideoJob,
+    getVideoJob,
+    cancelVideoJob,
+    getVideoUrl,
     analyzeAudio,
     generateBackground,
     generateCharacter,

@@ -257,6 +257,94 @@
             </div>
           </div>
         </div>
+
+        <!-- Automatic Audio -> 9:16 1080x1920 Animated MP4 Pipeline -->
+        <div class="card auto-video-card" id="auto-video-card">
+          <div class="card-header-inline">
+            <div>
+              <h3 class="card-title">Automatic AI Video (9:16 • 1080×1920 MP4)</h3>
+              <p class="meta-text">Upload one Hindi MP3/WAV above and press generate — AI understands the full audio, creates consistent 2D Indian cartoon scenes, animates them, and renders a playable MP4. No manual editing needed.</p>
+            </div>
+            <span class="badge" id="av-backend-badge">Checking...</span>
+          </div>
+
+          <p class="hint-text" id="av-backend-msg" style="margin-top: 6px;">Checking Render backend FFmpeg &amp; Gemini readiness...</p>
+
+          <div class="av-options-row">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="av-opt-music" checked />
+              <span>Add subtle horror background music (low volume)</span>
+            </label>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="av-opt-subs" checked />
+              <span>Burn Hindi Devanagari captions onto video</span>
+            </label>
+          </div>
+
+          <div class="av-cta-row">
+            <button type="button" class="btn btn-primary btn-generate-hero" id="btn-generate-ai-video" disabled>
+              GENERATE AI VIDEO
+            </button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-cancel-ai-video" hidden>
+              Cancel Job
+            </button>
+          </div>
+
+          <div id="av-progress-wrap" class="av-progress-wrap" hidden>
+            <div class="av-progress-head">
+              <strong id="av-progress-message">Starting video pipeline...</strong>
+              <span class="meta-text" id="av-progress-meta">0% • 0s</span>
+            </div>
+            <div class="preview-progress-track">
+              <div class="preview-progress-fill" id="av-progress-fill"></div>
+            </div>
+            <ul class="av-stages-list" id="av-stages-list">
+              <li class="av-stage" data-av-stage="audioAnalysis">
+                <div class="av-stage-info"><strong>1. Audio Analysis</strong><span>Waiting to start</span></div>
+                <span class="av-stage-state">Pending</span>
+              </li>
+              <li class="av-stage" data-av-stage="storyUnderstanding">
+                <div class="av-stage-info"><strong>2. Story Understanding</strong><span>Waiting for audio analysis</span></div>
+                <span class="av-stage-state">Pending</span>
+              </li>
+              <li class="av-stage" data-av-stage="sceneCreation">
+                <div class="av-stage-info"><strong>3. Scene Creation</strong><span>Waiting for storyboard</span></div>
+                <span class="av-stage-state">Pending</span>
+              </li>
+              <li class="av-stage" data-av-stage="animation">
+                <div class="av-stage-info"><strong>4. Animation</strong><span>Waiting for scene art</span></div>
+                <span class="av-stage-state">Pending</span>
+              </li>
+              <li class="av-stage" data-av-stage="videoRendering">
+                <div class="av-stage-info"><strong>5. Video Rendering</strong><span>Waiting for animated clips</span></div>
+                <span class="av-stage-state">Pending</span>
+              </li>
+            </ul>
+          </div>
+
+          <div id="av-error-box" class="feedback-msg is-error" role="alert" hidden style="margin-top: 10px;"></div>
+
+          <div id="av-result-wrap" class="av-result-wrap" hidden>
+            <div class="card-header-inline">
+              <h4 class="card-title" id="av-result-title">Generated 9:16 MP4 Video</h4>
+              <span class="badge badge-success">READY</span>
+            </div>
+            <div class="av-result-layout">
+              <video id="av-result-video" class="av-result-video" controls playsinline preload="metadata"></video>
+              <div class="av-result-info">
+                <div class="av-meta-pills" id="av-result-meta"></div>
+                <p class="hint-text" id="av-storage-note">Tip: Download your MP4 now — Render Free clears temporary server files after restart or expiry.</p>
+                <a id="btn-download-ai-mp4" class="btn btn-primary btn-block" href="#" download="hindi-horror-story-9x16.mp4">
+                  DOWNLOAD MP4
+                </a>
+                <details class="av-summary-details" id="av-story-summary" hidden>
+                  <summary id="av-story-summary-title">View Hindi Transcript &amp; Scenes</summary>
+                  <div class="av-summary-body" id="av-story-summary-body"></div>
+                </details>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- 3. INTERACTIVE 2D SCENE STUDIO -->
@@ -791,9 +879,9 @@
               <li class="ai-step is-ready"><strong>1. Upload Hindi MP3 / WAV</strong><span>Ready locally in Audio tab (Android storage supported)</span></li>
               <li class="ai-step is-pending" data-ai-cap="transcription"><strong>2. Hindi Transcription &amp; Speakers</strong><span>Requires Gemini backend (<code>/api/analyze-audio</code>)</span></li>
               <li class="ai-step is-pending" data-ai-cap="storyBreakdown"><strong>3. Story &amp; Scene Breakdown</strong><span>Requires Gemini backend (JSON timestamps, expressions, props)</span></li>
-              <li class="ai-step is-pending" data-ai-cap="backgroundGeneration"><strong>4. Generate 9:16 2D Backgrounds</strong><span>Requires Imagen backend (<code>/api/generate-background</code>)</span></li>
-              <li class="ai-step is-pending" data-ai-cap="characterGeneration"><strong>5. Consistent Character Assets</strong><span>Preserves uploaded Cast; requires Imagen backend for new PNGs</span></li>
-              <li class="ai-step is-ready"><strong>6. Auto-Assemble, Preview &amp; Export 9:16 Video</strong><span>Ready locally (<code>renderer.js</code> + <code>exporter.js</code>)</span></li>
+              <li class="ai-step is-pending" data-ai-cap="backgroundGeneration"><strong>4. Generate 9:16 2D Backgrounds</strong><span>Requires Gemini image backend (<code>/api/generate-background</code>)</span></li>
+              <li class="ai-step is-pending" data-ai-cap="characterGeneration"><strong>5. Consistent Character Assets</strong><span>Preserves uploaded Cast; uses <code>gemini-2.5-flash-image</code> for new PNGs</span></li>
+              <li class="ai-step is-pending" data-ai-cap="videoGeneration"><strong>6. Automatic 1080×1920 MP4 Render</strong><span>Server-side FFmpeg render in the Audio tab (<code>/api/jobs/generate-video</code>)</span></li>
             </ul>
 
             <div id="ai-transcript-wrap" hidden>
