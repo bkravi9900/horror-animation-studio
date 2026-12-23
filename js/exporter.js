@@ -44,11 +44,24 @@
     canvas.height = height;
     const ctx = canvas.getContext("2d");
 
-    // Preload all scene backgrounds
+    // Preload all scene backgrounds and custom uploaded PNG characters/props
     for (const scene of project.scenes) {
       const bg = (context.backgrounds || []).find((b) => b.id === scene.backgroundId);
       if (bg && bg.src) {
         await global.StudioRenderer.ensureImageReady(bg.id, bg.src);
+      }
+      for (const layer of (scene.layers || [])) {
+        if (layer.kind === "character") {
+          const ch = (context.characters || []).find((c) => c.id === layer.refId);
+          if (ch && ch.kind === "image" && ch.mediaId) {
+            await global.StudioRenderer.ensureImageReady(ch.mediaId, "");
+          }
+        } else if (layer.kind === "prop") {
+          const pr = (context.customProps || []).find((p) => p.id === layer.refId);
+          if (pr && pr.mediaId) {
+            await global.StudioRenderer.ensureImageReady(pr.mediaId, "");
+          }
+        }
       }
     }
 

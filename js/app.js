@@ -597,6 +597,12 @@
     };
   }
 
+  function isImageFile(file) {
+    if (!file) return false;
+    if ((file.type || "").startsWith("image/")) return true;
+    return /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name || "");
+  }
+
   /* Hydrate all custom IndexedDB images into cached ObjectURLs */
   async function hydrateCustomMedia() {
     const items = [
@@ -611,7 +617,7 @@
         if (rec && rec.blob) {
           const url = URL.createObjectURL(rec.blob);
           customUrlMap.set(item.id, url);
-          R.registerImageBlobUrl(item.id, url);
+          await R.registerImageBlobUrl(item.id, url);
         }
       } catch (_err) {
         // Ignore missing entries
@@ -772,7 +778,12 @@
     els.layerInspector.hidden = false;
     els.stageEmptyHint.hidden = true;
 
-    els.inspectorName.textContent = getLayerDisplayName(layer);
+    const scene = getActiveScene();
+    const sorted = [...(scene.layers || [])].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+    const zPos = sorted.findIndex((l) => l.id === layer.id);
+    els.inspectorName.textContent = `${getLayerDisplayName(layer)} (Layer ${zPos + 1}/${sorted.length})`;
+    els.btnLayerBack.disabled = zPos <= 0;
+    els.btnLayerFront.disabled = zPos < 0 || zPos >= sorted.length - 1;
     els.inpLayerScale.value = String(layer.scale ?? 1);
     els.lblLayerScale.textContent = `${Math.round((layer.scale ?? 1) * 100)}%`;
     els.inpLayerRot.value = String(layer.rotation ?? 0);
@@ -940,6 +951,7 @@
     sorted[idx] = tmp;
     sorted.forEach((l, i) => { l.zIndex = i + 1; });
     saveState();
+    renderLayerInspector();
     renderLayersList();
     renderEditorCanvas(0);
   }
@@ -960,8 +972,11 @@
       if (stagePlaying) stopStagePlay();
       const pt = canvasPointFromEvent(e);
       const scene = getActiveScene();
+      const rect = els.editorCanvas.getBoundingClientRect();
       const w = els.editorCanvas.width;
       const h = els.editorCanvas.height;
+      const scaleToCanvas = w / Math.max(1, rect.width);
+      const resizeHitRadius = Math.max(30, 26 * scaleToCanvas);
 
       // Check resize knob on currently selected layer first
       const sel = getSelectedLayer();
@@ -970,8 +985,8 @@
         const kx = b.cx + b.halfW;
         const ky = b.cy + b.halfH;
         const dist = Math.hypot(pt.x - kx, pt.y - ky);
-        if (dist <= 28) {
-          els.editorCanvas.setPointerCapture(e.pointerId);
+        if (dist <= resizeHitRadius) {
+          try { els.editorCanvas.setPointerCapture(e.pointerId); } catch (_err) {}
           dragState = {
             mode: "resize",
             layer: sel,
@@ -1000,7 +1015,7 @@
 
       if (hit) {
         state.selectedLayerId = hit.id;
-        els.editorCanvas.setPointerCapture(e.pointerId);
+        try { els.editorCanvas.setPointerCapture(e.pointerId); } catch (_err) {}
         dragState = {
           mode: "move",
           layer: hit,
@@ -1129,17 +1144,17 @@
 
   async function handleUploadBackground(file, customName) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
+    if (!isImageFile(file)) {
       showBanner("Please select an image file (JPG, PNG, or WebP).", "error");
       return;
     }
     const mediaId = uid("bg");
     const name = (customName || file.name.replace(/\.[^.]+$/, "")).slice(0, 48);
     try {
-      await MS.saveImage(mediaId, file, { name, kind: "background", mimeType: file.type });
+      await MS.saveImage(mediaId, file, { name, kind: "background", mimeType: file.type || "image/png" });
       const url = URL.createObjectURL(file);
       customUrlMap.set(mediaId, url);
-      R.registerImageBlobUrl(mediaId, url);
+      await R.registerImageBlobUrl(mediaId, url);
 
       state.customBackgrounds.unshift({ id: mediaId, name, category: "Custom", mediaId });
       getActiveScene().backgroundId = mediaId;
@@ -1155,7 +1170,7 @@
 
   async function handleUploadCharacterPng(file, customName, autoCutout) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
+    if (!isImageFile(file)) {
       showBanner("Please choose a PNG, WebP, or image file.", "error");
       return;
     }
@@ -1170,7 +1185,7 @@
       await MS.saveImage(mediaId, blob, { name, kind: "character", mimeType: blob.type || "image/png" });
       const url = URL.createObjectURL(blob);
       customUrlMap.set(mediaId, url);
-      R.registerImageBlobUrl(mediaId, url);
+      await R.registerImageBlobUrl(mediaId, url);
 
       state.characters.unshift({
         id: uid("char"),
@@ -1192,7 +1207,7 @@
 
   async function handleUploadProp(file, customName, category, autoCutout) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
+    if (!isImageFile(file)) {
       showBanner("Please choose a PNG, WebP, or image file for the prop.", "error");
       return;
     }
@@ -1206,7 +1221,7 @@
       await MS.saveImage(mediaId, blob, { name, kind: "prop", mimeType: blob.type || "image/png" });
       const url = URL.createObjectURL(blob);
       customUrlMap.set(mediaId, url);
-      R.registerImageBlobUrl(mediaId, url);
+      await R.registerImageBlobUrl(mediaId, url);
 
       state.customProps.unshift({ id: mediaId, name, category: category || "Custom", mediaId });
       state.propFilter = category || "Custom";
@@ -1953,7 +1968,7 @@
         await MS.saveImage(mediaId, blob, { name, kind: "background", mimeType: "image/png" });
         const url = URL.createObjectURL(blob);
         customUrlMap.set(mediaId, url);
-        R.registerImageBlobUrl(mediaId, url);
+        await R.registerImageBlobUrl(mediaId, url);
         state.customBackgrounds.unshift({ id: mediaId, name, category: "Custom", mediaId });
         getActiveScene().backgroundId = mediaId;
         state.bgFilter = "Custom";

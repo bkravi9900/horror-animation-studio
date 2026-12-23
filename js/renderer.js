@@ -22,7 +22,7 @@
   }
 
   function registerImageBlobUrl(key, objectUrl) {
-    if (!key || !objectUrl) return;
+    if (!key || !objectUrl) return Promise.resolve(null);
     if (imgCache.has(key)) {
       const old = imgCache.get(key);
       if (old.objectUrl && old.objectUrl !== objectUrl) {
@@ -31,14 +31,18 @@
     }
     const img = new Image();
     const entry = { img, loaded: false, failed: false, objectUrl };
-    img.onload = () => {
-      entry.loaded = true;
-    };
-    img.onerror = () => {
-      entry.failed = true;
-    };
-    img.src = objectUrl;
     imgCache.set(key, entry);
+    return new Promise((resolve) => {
+      img.onload = () => {
+        entry.loaded = true;
+        resolve(img);
+      };
+      img.onerror = () => {
+        entry.failed = true;
+        resolve(null);
+      };
+      img.src = objectUrl;
+    });
   }
 
   async function ensureImageReady(key, src) {
