@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Horror Animation Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2316181f'/%3E%3Cpath d='M12 4c4 0 6.5 2.7 6.5 6.4 0 2.4-1 4-2.4 5.1v2a1.2 1.2 0 0 1-1.2 1.2H9.1a1.2 1.2 0 0 1-1.2-1.2v-2C6.5 14.4 5.5 12.8 5.5 10.4 5.5 6.7 8 4 12 4z' fill='none' stroke='%23e85c62' stroke-width='1.8'/%3E%3Ccircle cx='9.5' cy='10.8' r='1.3' fill='%23e85c62'/%3E%3Ccircle cx='14.5' cy='10.8' r='1.3' fill='%23e85c62'/%3E%3C/svg%3E" />
+  <meta name="description" content="Mobile-friendly Horror Animation Studio dashboard with project creation, local MP3/WAV audio upload, scene editor, character library, and storyboard preview." />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3c4.5 0 7.5 3.1 7.5 7.4 0 2.7-1.2 4.6-2.8 5.9v2.2a1.5 1.5 0 0 1-1.5 1.5H8.8a1.5 1.5 0 0 1-1.5-1.5v-2.2C5.7 15 4.5 13.1 4.5 10.4 4.5 6.1 7.5 3 12 3z" />
+            <circle cx="9.2" cy="10.8" r="1.3" fill="currentColor" stroke="none" />
+            <circle cx="14.8" cy="10.8" r="1.3" fill="currentColor" stroke="none" />
+            <path d="M10 15.2h4" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1 class="brand-title">Horror Animation Studio</h1>
+          <p class="brand-subtitle" id="active-project-label">Untitled Project</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-header-new-project">
+          + New<span class="hide-xs"> Project</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Desktop / Tablet Horizontal Navigation -->
+    <nav class="nav-tabs" aria-label="Studio Sections">
+      <button type="button" class="nav-tab is-active" data-tab="projects" id="tab-projects">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+        </svg>
+        <span>Projects</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="audio" id="tab-audio">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
+        <span>Audio</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="editor" id="tab-editor">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="M8 4v16M16 4v16M2 12h20" />
+        </svg>
+        <span>Scene Editor</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="characters" id="tab-characters">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M5 20a7 7 0 0 1 14 0" />
+        </svg>
+        <span>Characters</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="storyboard" id="tab-storyboard">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="8" height="7" rx="1.5" />
+          <rect x="13" y="4" width="8" height="7" rx="1.5" />
+          <rect x="3" y="13" width="8" height="7" rx="1.5" />
+          <rect x="13" y="13" width="8" height="7" rx="1.5" />
+        </svg>
+        <span>Storyboard</span>
+      </button>
+    </nav>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- Status / Toast Banner -->
+      <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden></div>
+
+      <!-- 1. PROJECTS / DASHBOARD PANEL -->
+      <section id="panel-projects" class="panel is-active" aria-labelledby="heading-projects">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-projects">Studio Dashboard</h2>
+            <p class="section-desc">Create a horror short project, track your scenes, and jump straight into editing.</p>
+          </div>
+        </div>
+
+        <div class="stats-row" id="studio-stats">
+          <div class="stat-item">
+            <span class="stat-value" id="stat-projects">0</span>
+            <span class="stat-label">Projects</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="stat-scenes">0</span>
+            <span class="stat-label">Scenes</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="stat-characters">0</span>
+            <span class="stat-label">Characters</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="stat-runtime">0s</span>
+            <span class="stat-label">Runtime</span>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <!-- Create Project Card -->
+          <div class="card">
+            <h3 class="card-title">Create New Project</h3>
+            <form id="create-project-form" class="form-stack">
+              <div class="field">
+                <label for="project-title-input">Project Title</label>
+                <input type="text" id="project-title-input" maxlength="80" placeholder="e.g., Ward 4 Midnight" required />
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="project-genre-input">Subgenre</label>
+                  <select id="project-genre-input">
+                    <option value="Supernatural">Supernatural</option>
+                    <option value="Psychological">Psychological</option>
+                    <option value="Gothic">Gothic</option>
+                    <option value="Found Footage">Found Footage</option>
+                    <option value="Folk Horror">Folk Horror</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="project-aspect-input">Frame Ratio</label>
+                  <select id="project-aspect-input">
+                    <option value="16:9">16:9 Landscape</option>
+                    <option value="9:16">9:16 Vertical (Reels/Shorts)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="project-notes-input">Story Hook (Optional)</label>
+                <textarea id="project-notes-input" rows="2" maxlength="240" placeholder="One-line premise for this animation..."></textarea>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block" id="btn-create-project">
+                Create &amp; Open Project
+              </button>
+            </form>
+          </div>
+
+          <!-- Project List -->
+          <div class="card">
+            <div class="card-header-inline">
+              <h3 class="card-title">Your Projects</h3>
+              <span class="meta-text" id="projects-count-label">1 project</span>
+            </div>
+            <div id="projects-list" class="project-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. AUDIO UPLOAD INTERFACE PANEL -->
+      <section id="panel-audio" class="panel" aria-labelledby="heading-audio">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-audio">Audio Track</h2>
+            <p class="section-desc">Select an MP3 or WAV file directly from your phone storage, or paste a direct audio URL.</p>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="segmented" role="tablist" aria-label="Audio source mode">
+              <button type="button" class="segmented-btn is-active" id="audio-mode-file" role="tab" aria-selected="true">
+                Upload MP3 / WAV
+              </button>
+              <button type="button" class="segmented-btn" id="audio-mode-url" role="tab" aria-selected="false">
+                Paste Audio URL
+              </button>
+            </div>
+
+            <!-- File Upload Mode -->
+            <div id="audio-file-pane" class="audio-pane">
+              <label for="audio-file-input" class="upload-dropzone" id="audio-dropzone">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16V4" />
+                  <path d="m7 9 5-5 5 5" />
+                  <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                </svg>
+                <span class="dropzone-title">Choose MP3 or WAV from Device</span>
+                <span class="dropzone-hint">Opens Android / desktop file picker • Saved locally in browser</span>
+                <input
+                  type="file"
+                  id="audio-file-input"
+                  class="sr-only"
+                  accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav"
+                />
+              </label>
+
+              <div class="inline-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-generate-demo-audio">
+                  Generate Demo Drone (WAV)
+                </button>
+                <span class="meta-text">Optional local test audio (no upload needed)</span>
+              </div>
+            </div>
+
+            <!-- URL Mode -->
+            <div id="audio-url-pane" class="audio-pane" hidden>
+              <form id="audio-url-form" class="form-stack" novalidate>
+                <div class="field">
+                  <label for="audio-url-input">Direct Audio URL (MP3 / WAV)</label>
+                  <input
+                    type="url"
+                    id="audio-url-input"
+                    placeholder="https://example.com/horror-ambience.mp3"
+                    inputmode="url"
+                  />
+                </div>
+                <p class="hint-text">Must be a direct link to an audio file (`.mp3` or `.wav`) that allows browser playback.</p>
+                <button type="submit" class="btn btn-primary btn-block" id="btn-load-audio-url">
+                  Load Audio URL
+                </button>
+              </form>
+            </div>
+
+            <div id="audio-feedback" class="feedback-msg" role="alert" hidden></div>
+          </div>
+
+          <!-- Active Track Preview -->
+          <div class="card">
+            <div class="card-header-inline">
+              <h3 class="card-title">Loaded Track</h3>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-audio" hidden>
+                Remove
+              </button>
+            </div>
+
+            <div id="audio-empty-state" class="empty-inline">
+              <p>No audio loaded for <strong id="audio-project-name">this project</strong> yet.</p>
+              <p class="meta-text">Upload an MP3/WAV file or paste a URL to preview waveform and sync with your storyboard.</p>
+            </div>
+
+            <div id="audio-player-area" class="audio-player-area" hidden>
+              <div class="audio-meta-row">
+                <div class="audio-file-info">
+                  <strong id="audio-track-title">track.mp3</strong>
+                  <span class="meta-text" id="audio-track-details">Local file</span>
+                </div>
+                <span class="badge" id="audio-source-badge">FILE</span>
+              </div>
+
+              <canvas id="audio-waveform" class="waveform-canvas" width="600" height="84" aria-label="Audio waveform preview"></canvas>
+
+              <audio id="studio-audio-element" class="native-audio" controls preload="metadata"></audio>
+
+              <div class="audio-controls-grid">
+                <label class="field-inline">
+                  <span>Volume <strong id="audio-volume-label">80%</strong></span>
+                  <input type="range" id="audio-volume-range" min="0" max="1" step="0.05" value="0.8" />
+                </label>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="audio-loop-toggle" checked />
+                  <span>Loop during storyboard preview</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. SCENE EDITOR PANEL -->
+      <section id="panel-editor" class="panel" aria-labelledby="heading-editor">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-editor">Scene Editor</h2>
+            <p class="section-desc">Compose each shot with backdrops, characters, atmosphere effects, and captions.</p>
+          </div>
+          <div class="header-btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-scene">+ Add Scene</button>
+          </div>
+        </div>
+
+        <!-- Horizontal Scene Strip -->
+        <div class="scene-strip" id="editor-scene-strip" role="list" aria-label="Scenes list"></div>
+
+        <div class="editor-grid">
+          <!-- Preview Stage -->
+          <div class="card stage-card">
+            <div class="stage-wrapper">
+              <div class="stage" id="scene-stage" data-aspect="16:9">
+                <img id="stage-backdrop" class="stage-backdrop" src="assets/asylum_corridor.jpg" alt="Active scene backdrop" />
+                <div class="stage-mood-layer" id="stage-mood-layer"></div>
+                <div class="stage-fog-layer" id="stage-fog-layer"></div>
+                <div class="stage-vignette"></div>
+                <div class="stage-character-slot" id="stage-character-slot" hidden></div>
+                <div class="stage-caption" id="stage-caption"></div>
+                <div class="stage-hud">
+                  <span id="stage-scene-tag">Scene 1</span>
+                  <span id="stage-duration-tag">4s</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="stage-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-prev-scene">Prev</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-duplicate-scene">Duplicate</button>
+              <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-delete-scene">Delete</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-next-scene">Next</button>
+            </div>
+          </div>
+
+          <!-- Scene Properties Form -->
+          <div class="card">
+            <h3 class="card-title">Scene Settings</h3>
+            <form id="scene-editor-form" class="form-stack">
+              <div class="field-row">
+                <div class="field">
+                  <label for="scene-title-input">Scene Title</label>
+                  <input type="text" id="scene-title-input" maxlength="60" placeholder="e.g., Flickering Hallway" />
+                </div>
+                <div class="field field-narrow">
+                  <label for="scene-duration-input">Duration (sec)</label>
+                  <input type="number" id="scene-duration-input" min="1" max="60" step="1" value="4" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Backdrop</label>
+                <div class="backdrop-picker" id="backdrop-picker"></div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="scene-character-select">Character</label>
+                  <select id="scene-character-select"></select>
+                </div>
+                <div class="field">
+                  <label for="scene-mood-select">Lighting Mood</label>
+                  <select id="scene-mood-select">
+                    <option value="neutral">Neutral Dark</option>
+                    <option value="crimson">Crimson Dread</option>
+                    <option value="cold">Cold Moonlight</option>
+                    <option value="sickly">Sickly Fog</option>
+                    <option value="sepia">Aged Film</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="scene-effect-select">Animation Effect</label>
+                  <select id="scene-effect-select">
+                    <option value="none">Still Frame</option>
+                    <option value="fog">Drifting Fog</option>
+                    <option value="flicker">Light Flicker</option>
+                    <option value="zoom">Slow Creep Zoom</option>
+                    <option value="shake">Camera Tremor</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="scene-transition-select">Transition</label>
+                  <select id="scene-transition-select">
+                    <option value="fade">Crossfade</option>
+                    <option value="cut">Hard Cut</option>
+                    <option value="dip">Dip to Black</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="scene-caption-input">Subtitle / Narration Text</label>
+                <textarea id="scene-caption-input" rows="2" maxlength="160" placeholder="Caption shown at the bottom of the frame..."></textarea>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. CHARACTER LIBRARY PANEL -->
+      <section id="panel-characters" class="panel" aria-labelledby="heading-characters">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-characters">Character Library</h2>
+            <p class="section-desc">Manage recurring entities and cast them directly into any scene.</p>
+          </div>
+        </div>
+
+        <div class="two-col-grid characters-layout">
+          <div class="card">
+            <h3 class="card-title">Add Character</h3>
+            <form id="create-character-form" class="form-stack">
+              <div class="field">
+                <label for="char-name-input">Name</label>
+                <input type="text" id="char-name-input" maxlength="50" placeholder="e.g., The Corridor Nurse" required />
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="char-role-input">Role</label>
+                  <select id="char-role-input">
+                    <option value="Entity">Entity</option>
+                    <option value="Protagonist">Protagonist</option>
+                    <option value="Witness">Witness</option>
+                    <option value="Apparition">Apparition</option>
+                    <option value="Narrator">Narrator</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="char-silhouette-input">Silhouette Style</label>
+                  <select id="char-silhouette-input">
+                    <option value="watcher">Tall Watcher</option>
+                    <option value="cloaked">Cloaked Figure</option>
+                    <option value="hollow">Hollow Mask</option>
+                    <option value="lantern">Lantern Keeper</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="char-notes-input">Traits / Voice Note</label>
+                <textarea id="char-notes-input" rows="2" maxlength="160" placeholder="Whispers through static, moves only when lights flicker..."></textarea>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block" id="btn-create-character">
+                Add to Library
+              </button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header-inline">
+              <h3 class="card-title">Cast Roster</h3>
+              <span class="meta-text" id="characters-count-label">4 characters</span>
+            </div>
+            <div id="characters-grid" class="characters-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. STORYBOARD PREVIEW PANEL -->
+      <section id="panel-storyboard" class="panel" aria-labelledby="heading-storyboard">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-storyboard">Storyboard Preview</h2>
+            <p class="section-desc">Review shot pacing, audio attachment, and step through the full sequence.</p>
+          </div>
+          <div class="header-btn-group">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-play-storyboard">
+              Play Preview
+            </button>
+          </div>
+        </div>
+
+        <div class="storyboard-summary" id="storyboard-summary">
+          <span id="sb-summary-project">Project: —</span>
+          <span id="sb-summary-scenes">0 scenes</span>
+          <span id="sb-summary-duration">0s total</span>
+          <span id="sb-summary-audio">No audio attached</span>
+        </div>
+
+        <div id="storyboard-grid" class="storyboard-grid"></div>
+      </section>
+    </main>
+
+    <!-- Bottom Mobile Navigation -->
+    <nav class="bottom-nav" aria-label="Mobile Studio Navigation">
+      <button type="button" class="bottom-nav-btn is-active" data-tab="projects">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+        </svg>
+        <span>Projects</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-tab="audio">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
+        <span>Audio</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-tab="editor">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="M8 4v16M16 4v16M2 12h20" />
+        </svg>
+        <span>Editor</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-tab="characters">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M5 20a7 7 0 0 1 14 0" />
+        </svg>
+        <span>Cast</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-tab="storyboard">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="8" height="7" rx="1.5" />
+          <rect x="13" y="4" width="8" height="7" rx="1.5" />
+          <rect x="3" y="13" width="8" height="7" rx="1.5" />
+          <rect x="13" y="13" width="8" height="7" rx="1.5" />
+        </svg>
+        <span>Board</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Storyboard Full Preview Modal -->
+  <div id="preview-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title" hidden>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="preview-modal-title">Sequence Preview</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-preview">Close</button>
+      </div>
+      <div class="stage preview-stage" id="preview-stage" data-aspect="16:9">
+        <img id="preview-backdrop" class="stage-backdrop" src="assets/asylum_corridor.jpg" alt="Preview frame" />
+        <div class="stage-mood-layer" id="preview-mood-layer"></div>
+        <div class="stage-fog-layer" id="preview-fog-layer"></div>
+        <div class="stage-vignette"></div>
+        <div class="stage-character-slot" id="preview-character-slot" hidden></div>
+        <div class="stage-caption" id="preview-caption"></div>
+        <div class="stage-hud">
+          <span id="preview-scene-label">Scene 1 / 1</span>
+          <span id="preview-time-label">0.0s</span>
+        </div>
+      </div>
+      <div class="preview-progress-track">
+        <div class="preview-progress-fill" id="preview-progress-fill"></div>
+      </div>
+      <div class="modal-footer">
+        <span class="meta-text" id="preview-audio-status">Audio: None</span>
+        <div class="header-btn-group">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-restart-preview">Restart</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-preview-play">Pause</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/audio-store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
