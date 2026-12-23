@@ -1,137 +1,236 @@
-/* Horror Animation Studio - Mobile-Responsive Dashboard Controller */
+/* Horror Animation Studio v2 — 2D Indian Cartoon Scene-Building Controller */
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "horror_animation_studio_state_v1";
+  const STORAGE_KEY = "horror_animation_studio_state_v2";
+  const LEGACY_KEY = "horror_animation_studio_state_v1";
 
-  const BACKDROPS = [
-    { id: "asylum", name: "Asylum Corridor", src: "assets/asylum_corridor.jpg" },
-    { id: "forest", name: "Moonlit Forest", src: "assets/moonlit_forest.jpg" },
-    { id: "parlor", name: "Derelict Parlor", src: "assets/derelict_parlor.jpg" },
-    { id: "cemetery", name: "Foggy Cemetery", src: "assets/foggy_cemetery.jpg" }
-  ];
-
-  const SILHOUETTES = {
-    watcher: `
-      <svg viewBox="0 0 80 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M40 12c-8 0-13 6-13 15 0 6 3 11 6 13-11 6-17 20-18 40l-4 32h58l-4-32c-1-20-7-34-18-40 3-2 6-7 6-13 0-9-5-15-13-15z" fill="#171921" stroke="#4a4e5c" stroke-width="1.5"/>
-        <circle cx="35" cy="26" r="2.2" fill="#f2d6d6"/>
-        <circle cx="45" cy="26" r="2.2" fill="#f2d6d6"/>
-      </svg>`,
-    cloaked: `
-      <svg viewBox="0 0 80 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M40 10L18 44l-8 68h60l-8-68L40 10z" fill="#16181f" stroke="#535766" stroke-width="1.5"/>
-        <ellipse cx="40" cy="34" rx="9" ry="11" fill="#08090c"/>
-        <circle cx="37" cy="33" r="1.5" fill="#e86f73"/>
-        <circle cx="43" cy="33" r="1.5" fill="#e86f73"/>
-      </svg>`,
-    hollow: `
-      <svg viewBox="0 0 80 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M22 112c1-28 5-50 18-54 13 4 17 26 18 54H22z" fill="#1b1c22" stroke="#4c4f5c" stroke-width="1.5"/>
-        <ellipse cx="40" cy="32" rx="14" ry="18" fill="#d8d4cc" stroke="#444852" stroke-width="1.5"/>
-        <ellipse cx="34" cy="30" rx="3.2" ry="4.6" fill="#0a0b0e"/>
-        <ellipse cx="46" cy="30" rx="3.2" ry="4.6" fill="#0a0b0e"/>
-        <ellipse cx="40" cy="41" rx="2.6" ry="3.8" fill="#0a0b0e"/>
-      </svg>`,
-    lantern: `
-      <svg viewBox="0 0 80 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M36 16c-7 0-11 5-11 12 0 5 2 9 5 11-10 6-14 20-16 41l-2 32h48l-3-32c-2-18-5-31-11-38l8-4v18" fill="#171920" stroke="#4d5260" stroke-width="1.5" stroke-linejoin="round"/>
-        <rect x="54" y="54" width="14" height="20" rx="3" fill="#2a2219" stroke="#d99d4a" stroke-width="1.5"/>
-        <circle cx="61" cy="64" r="4.5" fill="#f3c16c"/>
-      </svg>`
-  };
+  const CA = window.CartoonAssets;
+  const R = window.StudioRenderer;
+  const MS = window.StudioMediaStore;
+  const AS = window.StudioAudioStore;
+  const EX = window.StudioExporter;
 
   function uid(prefix) {
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   }
 
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || isNaN(bytes)) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
   function createDefaultState() {
     const projectId = uid("proj");
-    const charWatcher = "char_watcher";
-    const charSister = "char_sister";
-    const charGrave = "char_grave";
-    const charHollow = "char_hollow";
-
     return {
-      activeTab: "projects",
+      version: 2,
+      activeTab: "editor",
       activeProjectId: projectId,
       activeSceneIndex: 0,
-      characters: [
-        {
-          id: charWatcher,
-          name: "The Pale Watcher",
-          role: "Entity",
-          silhouette: "watcher",
-          notes: "Stands at the far end of dark hallways whenever the lights buzz.",
-          builtIn: true
-        },
-        {
-          id: charSister,
-          name: "Sister Holloway",
-          role: "Apparition",
-          silhouette: "cloaked",
-          notes: "Appears in hooded silhouette just beyond the window mist.",
-          builtIn: true
-        },
-        {
-          id: charGrave,
-          name: "The Gravedigger",
-          role: "Witness",
-          silhouette: "lantern",
-          notes: "Carries a dying brass lantern through overgrown cemetery gates.",
-          builtIn: true
-        },
-        {
-          id: charHollow,
-          name: "Hollow Child",
-          role: "Entity",
-          silhouette: "hollow",
-          notes: "Porcelain stillness; never blinks when the camera shakes.",
-          builtIn: true
-        }
-      ],
+      selectedLayerId: null,
+      bgFilter: "Indian Cartoon",
+      propFilter: "All",
+      customBackgrounds: [], // { id, name, category: 'Custom', mediaId }
+      customProps: [],       // { id, name, category, mediaId }
+      characters: JSON.parse(JSON.stringify(CA.DEFAULT_CHARACTERS)),
       projects: [
         {
           id: projectId,
-          title: "Ward 4 Midnight",
-          genre: "Supernatural",
+          title: "Haveli Ka Darwaza",
+          genre: "Indian Cartoon Horror",
           aspect: "16:9",
-          notes: "An empty wing wakes up when the last corridor sconce starts flickering.",
+          notes: "Late night in the village, the old haveli door opens by itself.",
           updatedAt: Date.now(),
-          audio: null, // { source: 'file'|'url', name, url, mimeType, size, duration }
+          audio: null,
           scenes: [
             {
               id: uid("scn"),
-              title: "Flickering Corridor",
-              duration: 4,
-              backdropId: "asylum",
-              characterId: charWatcher,
-              mood: "cold",
-              effect: "flicker",
-              transition: "fade",
-              caption: "The hallway light never went out until someone stood beneath it."
-            },
-            {
-              id: uid("scn"),
-              title: "The Parlor Candle",
+              title: "Village Lane at Night",
               duration: 5,
-              backdropId: "parlor",
-              characterId: charHollow,
-              mood: "sepia",
+              backgroundId: "ind_village",
+              camera: "zoomIn",
+              mood: "nightBlue",
               effect: "fog",
-              transition: "dip",
-              caption: "Dust hung motionless around the clock struck thirteen."
+              transition: "fade",
+              caption: "Dadi told Raju never to look toward the old haveli after 11 PM.",
+              layers: [
+                {
+                  id: uid("lyr"),
+                  kind: "character",
+                  refId: "char_dadi",
+                  x: 0.34,
+                  y: 0.67,
+                  scale: 0.96,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 1,
+                  opacity: 1,
+                  expression: "worried",
+                  pose: "idle",
+                  motion: "bob"
+                },
+                {
+                  id: uid("lyr"),
+                  kind: "character",
+                  refId: "char_raju",
+                  x: 0.54,
+                  y: 0.72,
+                  scale: 0.76,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 2,
+                  opacity: 1,
+                  expression: "suspicious",
+                  pose: "pointing",
+                  motion: "bob"
+                },
+                {
+                  id: uid("lyr"),
+                  kind: "prop",
+                  refId: "prop_lantern",
+                  x: 0.22,
+                  y: 0.76,
+                  scale: 0.62,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 3,
+                  opacity: 1,
+                  motion: "sway"
+                }
+              ]
             },
             {
               id: uid("scn"),
-              title: "Gate of Whispering Fog",
-              duration: 4,
-              backdropId: "cemetery",
-              characterId: charGrave,
-              mood: "sickly",
-              effect: "zoom",
+              title: "Strange Sound in Kitchen",
+              duration: 5,
+              backgroundId: "ind_kitchen",
+              camera: "panRight",
+              mood: "warmLamp",
+              effect: "flicker",
+              transition: "dip",
+              caption: "Ananya heard the steel thali rattle when nobody was in the kitchen.",
+              layers: [
+                {
+                  id: uid("lyr"),
+                  kind: "prop",
+                  refId: "prop_table",
+                  x: 0.68,
+                  y: 0.78,
+                  scale: 1.15,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 1,
+                  opacity: 1,
+                  motion: "none"
+                },
+                {
+                  id: uid("lyr"),
+                  kind: "prop",
+                  refId: "prop_chai",
+                  x: 0.63,
+                  y: 0.67,
+                  scale: 0.48,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 2,
+                  opacity: 1,
+                  motion: "bob"
+                },
+                {
+                  id: uid("lyr"),
+                  kind: "prop",
+                  refId: "prop_samosa",
+                  x: 0.75,
+                  y: 0.69,
+                  scale: 0.56,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 2,
+                  opacity: 1,
+                  motion: "none"
+                },
+                {
+                  id: uid("lyr"),
+                  kind: "character",
+                  refId: "char_ananya",
+                  x: 0.36,
+                  y: 0.68,
+                  scale: 1.0,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 3,
+                  opacity: 1,
+                  expression: "scared",
+                  pose: "scared",
+                  motion: "shake"
+                }
+              ]
+            },
+            {
+              id: uid("scn"),
+              title: "The Ajar Haveli Door",
+              duration: 5,
+              backgroundId: "ind_haveli",
+              camera: "dramaticPush",
+              mood: "crimson",
+              effect: "lightning",
               transition: "fade",
-              caption: "No footsteps crossed the wet stone—only the lantern moved closer."
+              caption: "Through the cracked doorway, someone smiled in the darkness.",
+              layers: [
+                {
+                  id: uid("lyr"),
+                  kind: "prop",
+                  refId: "prop_door_ajar",
+                  x: 0.52,
+                  y: 0.55,
+                  scale: 1.15,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 1,
+                  opacity: 1,
+                  motion: "none"
+                },
+                {
+                  id: uid("lyr"),
+                  kind: "character",
+                  refId: "char_shadow_elder",
+                  x: 0.56,
+                  y: 0.58,
+                  scale: 0.85,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 2,
+                  opacity: 0.92,
+                  expression: "shocked",
+                  pose: "idle",
+                  motion: "fadeIn"
+                },
+                {
+                  id: uid("lyr"),
+                  kind: "character",
+                  refId: "char_aarav",
+                  x: 0.28,
+                  y: 0.69,
+                  scale: 1.05,
+                  rotation: 0,
+                  flipX: false,
+                  zIndex: 3,
+                  opacity: 1,
+                  expression: "shocked",
+                  pose: "pointing",
+                  motion: "slideInLeft"
+                }
+              ]
             }
           ]
         }
@@ -142,43 +241,78 @@
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return createDefaultState();
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.projects) || parsed.projects.length === 0) {
-        return createDefaultState();
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
+          parsed.customBackgrounds = parsed.customBackgrounds || [];
+          parsed.customProps = parsed.customProps || [];
+          parsed.characters = Array.isArray(parsed.characters) && parsed.characters.length
+            ? parsed.characters
+            : JSON.parse(JSON.stringify(CA.DEFAULT_CHARACTERS));
+          if (!parsed.projects.some((p) => p.id === parsed.activeProjectId)) {
+            parsed.activeProjectId = parsed.projects[0].id;
+          }
+          return parsed;
+        }
       }
-      if (!Array.isArray(parsed.characters)) {
-        parsed.characters = createDefaultState().characters;
+      // Migrate legacy v1 state seamlessly if present
+      const oldRaw = localStorage.getItem(LEGACY_KEY);
+      if (oldRaw) {
+        const old = JSON.parse(oldRaw);
+        const fresh = createDefaultState();
+        if (old && Array.isArray(old.projects) && old.projects.length) {
+          const migrated = old.projects.map((p) => ({
+            ...p,
+            scenes: (p.scenes || []).map((s) => ({
+              id: s.id || uid("scn"),
+              title: s.title || "Scene",
+              duration: Number(s.duration) || 4,
+              backgroundId: s.backdropId || s.backgroundId || "ind_village",
+              camera: s.camera || "zoomIn",
+              mood: s.mood === "cold" ? "nightBlue" : s.mood || "neutral",
+              effect: s.effect || "fog",
+              transition: s.transition || "fade",
+              caption: s.caption || "",
+              layers: Array.isArray(s.layers) ? s.layers : []
+            }))
+          }));
+          fresh.projects = [...migrated, ...fresh.projects];
+        }
+        return fresh;
       }
-      if (!parsed.projects.some((p) => p.id === parsed.activeProjectId)) {
-        parsed.activeProjectId = parsed.projects[0].id;
-      }
-      return parsed;
     } catch (_err) {
-      return createDefaultState();
+      // Fallback to default
     }
+    return createDefaultState();
   }
 
   let state = loadState();
-  let currentObjectUrl = null;
-  let previewTimer = null;
-  let previewElapsed = 0;
+  let currentAudioObjectUrl = null;
+  let stagePlaying = false;
+  let stageRaf = null;
+  let stageStartTime = 0;
   let previewPlaying = false;
-  let previewCurrentSceneIdx = -1;
+  let previewRaf = null;
+  let previewStart = 0;
+  let previewPausedAt = 0;
+  let dragState = null;
   let statusTimeout = null;
+  let exportVideoUrl = null;
+
+  // Map for custom uploaded/generated image blob URLs so thumbnails render cleanly
+  const customUrlMap = new Map();
 
   const els = {
     activeProjectLabel: document.getElementById("active-project-label"),
     statusBanner: document.getElementById("status-banner"),
     btnHeaderNewProject: document.getElementById("btn-header-new-project"),
-
     navTabs: Array.from(document.querySelectorAll(".nav-tab")),
     bottomNavBtns: Array.from(document.querySelectorAll(".bottom-nav-btn")),
     panels: {
       projects: document.getElementById("panel-projects"),
       audio: document.getElementById("panel-audio"),
       editor: document.getElementById("panel-editor"),
-      characters: document.getElementById("panel-characters"),
+      library: document.getElementById("panel-library"),
       storyboard: document.getElementById("panel-storyboard")
     },
 
@@ -219,68 +353,156 @@
     audioVolumeLabel: document.getElementById("audio-volume-label"),
     audioLoopToggle: document.getElementById("audio-loop-toggle"),
 
-    // Scene Editor
+    // Studio Editor
     btnAddScene: document.getElementById("btn-add-scene"),
     editorSceneStrip: document.getElementById("editor-scene-strip"),
-    sceneStage: document.getElementById("scene-stage"),
-    stageBackdrop: document.getElementById("stage-backdrop"),
-    stageMoodLayer: document.getElementById("stage-mood-layer"),
-    stageCharacterSlot: document.getElementById("stage-character-slot"),
-    stageCaption: document.getElementById("stage-caption"),
-    stageSceneTag: document.getElementById("stage-scene-tag"),
-    stageDurationTag: document.getElementById("stage-duration-tag"),
+    editorStageBox: document.getElementById("editor-stage-box"),
+    editorCanvas: document.getElementById("editor-canvas"),
+    btnStagePlay: document.getElementById("btn-stage-play"),
     btnPrevScene: document.getElementById("btn-prev-scene"),
     btnNextScene: document.getElementById("btn-next-scene"),
     btnDuplicateScene: document.getElementById("btn-duplicate-scene"),
     btnDeleteScene: document.getElementById("btn-delete-scene"),
+
+    // Layer Inspector
+    layerInspector: document.getElementById("layer-inspector"),
+    stageEmptyHint: document.getElementById("stage-empty-hint"),
+    inspectorName: document.getElementById("inspector-name"),
+    btnLayerBack: document.getElementById("btn-layer-back"),
+    btnLayerFront: document.getElementById("btn-layer-front"),
+    btnLayerFlip: document.getElementById("btn-layer-flip"),
+    btnLayerDup: document.getElementById("btn-layer-dup"),
+    btnLayerRemove: document.getElementById("btn-layer-remove"),
+    inpLayerScale: document.getElementById("inp-layer-scale"),
+    lblLayerScale: document.getElementById("lbl-layer-scale"),
+    inpLayerRot: document.getElementById("inp-layer-rot"),
+    lblLayerRot: document.getElementById("lbl-layer-rot"),
+    inpLayerOpacity: document.getElementById("inp-layer-opacity"),
+    lblLayerOpacity: document.getElementById("lbl-layer-opacity"),
+    inpLayerMotion: document.getElementById("inp-layer-motion"),
+    inspectorCharControls: document.getElementById("inspector-char-controls"),
+    expressionChips: document.getElementById("expression-chips"),
+    poseChips: document.getElementById("pose-chips"),
+
+    // Studio Dock
+    dockTabs: Array.from(document.querySelectorAll(".dock-tab")),
+    dockPanes: {
+      bg: document.getElementById("dock-bg"),
+      chars: document.getElementById("dock-chars"),
+      props: document.getElementById("dock-props"),
+      scene: document.getElementById("dock-scene"),
+      layers: document.getElementById("dock-layers")
+    },
+    bgFilterChips: document.getElementById("bg-filter-chips"),
+    editorBgPicker: document.getElementById("editor-bg-picker"),
+    quickBgUpload: document.getElementById("quick-bg-upload"),
+    btnOpenBgGen: document.getElementById("btn-open-bg-gen"),
+    editorCharTray: document.getElementById("editor-char-tray"),
+    btnGotoCharLib: document.getElementById("btn-goto-char-lib"),
+    propFilterChips: document.getElementById("prop-filter-chips"),
+    editorPropTray: document.getElementById("editor-prop-tray"),
+    btnGotoPropLib: document.getElementById("btn-goto-prop-lib"),
     sceneTitleInput: document.getElementById("scene-title-input"),
     sceneDurationInput: document.getElementById("scene-duration-input"),
-    backdropPicker: document.getElementById("backdrop-picker"),
-    sceneCharacterSelect: document.getElementById("scene-character-select"),
+    sceneCameraSelect: document.getElementById("scene-camera-select"),
     sceneMoodSelect: document.getElementById("scene-mood-select"),
     sceneEffectSelect: document.getElementById("scene-effect-select"),
     sceneTransitionSelect: document.getElementById("scene-transition-select"),
     sceneCaptionInput: document.getElementById("scene-caption-input"),
+    layersList: document.getElementById("layers-list"),
 
-    // Characters
+    // Library
+    libTabs: Array.from(document.querySelectorAll("[data-lib]")),
+    libPanes: {
+      chars: document.getElementById("lib-pane-chars"),
+      props: document.getElementById("lib-pane-props"),
+      bgs: document.getElementById("lib-pane-bgs")
+    },
+    builderCharPreview: document.getElementById("builder-char-preview"),
     createCharacterForm: document.getElementById("create-character-form"),
     charNameInput: document.getElementById("char-name-input"),
     charRoleInput: document.getElementById("char-role-input"),
-    charSilhouetteInput: document.getElementById("char-silhouette-input"),
+    charOutfitInput: document.getElementById("char-outfit-input"),
+    charSkinInput: document.getElementById("char-skin-input"),
+    charPrimaryInput: document.getElementById("char-primary-input"),
+    charSecondaryInput: document.getElementById("char-secondary-input"),
+    charGlassesInput: document.getElementById("char-glasses-input"),
+    charBindiInput: document.getElementById("char-bindi-input"),
+    charMustacheInput: document.getElementById("char-mustache-input"),
     charNotesInput: document.getElementById("char-notes-input"),
+    btnDownloadCharPng: document.getElementById("btn-download-char-png"),
+    uploadCharForm: document.getElementById("upload-char-form"),
+    uploadCharName: document.getElementById("upload-char-name"),
+    uploadCharCutout: document.getElementById("upload-char-cutout"),
+    uploadCharFile: document.getElementById("upload-char-file"),
     charactersCountLabel: document.getElementById("characters-count-label"),
     charactersGrid: document.getElementById("characters-grid"),
+    uploadPropName: document.getElementById("upload-prop-name"),
+    uploadPropCat: document.getElementById("upload-prop-cat"),
+    uploadPropCutout: document.getElementById("upload-prop-cutout"),
+    uploadPropFile: document.getElementById("upload-prop-file"),
+    propsCountLabel: document.getElementById("props-count-label"),
+    libraryPropsGrid: document.getElementById("library-props-grid"),
+    genBgForm: document.getElementById("gen-bg-form"),
+    genBgName: document.getElementById("gen-bg-name"),
+    genBgType: document.getElementById("gen-bg-type"),
+    genBgTime: document.getElementById("gen-bg-time"),
+    genBgWeather: document.getElementById("gen-bg-weather"),
+    uploadBgName: document.getElementById("upload-bg-name"),
+    uploadBgFile: document.getElementById("upload-bg-file"),
+    bgsCountLabel: document.getElementById("bgs-count-label"),
+    libraryBgsGrid: document.getElementById("library-bgs-grid"),
 
-    // Storyboard
+    // Storyboard & Export
     btnPlayStoryboard: document.getElementById("btn-play-storyboard"),
+    btnExportVideo: document.getElementById("btn-export-video"),
     sbSummaryProject: document.getElementById("sb-summary-project"),
     sbSummaryScenes: document.getElementById("sb-summary-scenes"),
     sbSummaryDuration: document.getElementById("sb-summary-duration"),
     sbSummaryAudio: document.getElementById("sb-summary-audio"),
     storyboardGrid: document.getElementById("storyboard-grid"),
 
-    // Preview modal
+    // Preview Modal
     previewModal: document.getElementById("preview-modal"),
     btnClosePreview: document.getElementById("btn-close-preview"),
-    previewStage: document.getElementById("preview-stage"),
-    previewBackdrop: document.getElementById("preview-backdrop"),
-    previewMoodLayer: document.getElementById("preview-mood-layer"),
-    previewCharacterSlot: document.getElementById("preview-character-slot"),
-    previewCaption: document.getElementById("preview-caption"),
-    previewSceneLabel: document.getElementById("preview-scene-label"),
-    previewTimeLabel: document.getElementById("preview-time-label"),
+    previewStageBox: document.getElementById("preview-stage-box"),
+    previewCanvas: document.getElementById("preview-canvas"),
     previewProgressFill: document.getElementById("preview-progress-fill"),
+    previewTimeLabel: document.getElementById("preview-time-label"),
     previewAudioStatus: document.getElementById("preview-audio-status"),
     btnRestartPreview: document.getElementById("btn-restart-preview"),
-    btnTogglePreviewPlay: document.getElementById("btn-toggle-preview-play")
+    btnTogglePreviewPlay: document.getElementById("btn-toggle-preview-play"),
+
+    // Export Modal
+    exportModal: document.getElementById("export-modal"),
+    btnCloseExport: document.getElementById("btn-close-export"),
+    exportProgressArea: document.getElementById("export-progress-area"),
+    exportStatusText: document.getElementById("export-status-text"),
+    exportProgressFill: document.getElementById("export-progress-fill"),
+    btnCancelExport: document.getElementById("btn-cancel-export"),
+    exportDoneArea: document.getElementById("export-done-area"),
+    exportResultVideo: document.getElementById("export-result-video"),
+    exportResultMeta: document.getElementById("export-result-meta"),
+    btnDownloadVideo: document.getElementById("btn-download-video"),
+    exportErrorArea: document.getElementById("export-error-area")
   };
 
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_err) {
-      showBanner("Storage limit reached — latest changes kept in memory for this session.", "error");
+      showBanner("Storage limit reached — latest changes kept in memory.", "error");
     }
+  }
+
+  function showBanner(message, type = "") {
+    els.statusBanner.textContent = message;
+    els.statusBanner.className = "status-banner" + (type ? ` is-${type}` : "");
+    els.statusBanner.hidden = false;
+    clearTimeout(statusTimeout);
+    statusTimeout = setTimeout(() => {
+      els.statusBanner.hidden = true;
+    }, 3400);
   }
 
   function getActiveProject() {
@@ -290,7 +512,7 @@
   function getActiveScene() {
     const proj = getActiveProject();
     if (!proj.scenes.length) {
-      proj.scenes.push(makeDefaultScene(proj.scenes.length + 1));
+      proj.scenes.push(makeBlankScene(1));
     }
     if (state.activeSceneIndex < 0 || state.activeSceneIndex >= proj.scenes.length) {
       state.activeSceneIndex = 0;
@@ -298,94 +520,144 @@
     return proj.scenes[state.activeSceneIndex];
   }
 
-  function getBackdropById(id) {
-    return BACKDROPS.find((b) => b.id === id) || BACKDROPS[0];
+  function getAllBackgrounds() {
+    const custom = (state.customBackgrounds || []).map((bg) => ({
+      ...bg,
+      src: customUrlMap.get(bg.mediaId) || bg.src || ""
+    }));
+    return [...custom, ...CA.BUILTIN_BACKGROUNDS];
   }
 
-  function getCharacterById(id) {
-    return state.characters.find((c) => c.id === id) || null;
+  function getAllProps() {
+    const custom = (state.customProps || []).map((pr) => ({
+      ...pr,
+      isCustom: true,
+      src: customUrlMap.get(pr.mediaId) || ""
+    }));
+    return [...custom, ...CA.BUILTIN_PROPS];
   }
 
-  function makeDefaultScene(index) {
-    const bd = BACKDROPS[(index - 1) % BACKDROPS.length];
-    return {
-      id: uid("scn"),
-      title: `Scene ${index}`,
-      duration: 4,
-      backdropId: bd.id,
-      characterId: "",
-      mood: "cold",
-      effect: "fog",
-      transition: "fade",
-      caption: ""
-    };
+  function getCharacterThumb(ch) {
+    if (ch.kind === "image" && ch.mediaId) {
+      return customUrlMap.get(ch.mediaId) || "";
+    }
+    return CA.renderCharacterToDataUrl(ch.dna || CA.DEFAULT_CHARACTERS[0].dna, { expression: "neutral", pose: "idle" });
+  }
+
+  function getPropThumb(pr) {
+    if (pr.isCustom && pr.mediaId) {
+      return customUrlMap.get(pr.mediaId) || "";
+    }
+    return CA.renderPropToDataUrl(pr.id);
+  }
+
+  function getSelectedLayer() {
+    const scene = getActiveScene();
+    return (scene.layers || []).find((l) => l.id === state.selectedLayerId) || null;
   }
 
   function totalRuntime(project) {
-    return project.scenes.reduce((sum, s) => sum + (Number(s.duration) || 0), 0);
+    return (project.scenes || []).reduce((sum, s) => sum + Math.max(1, Number(s.duration) || 4), 0);
   }
 
-  function formatBytes(bytes) {
-    if (!bytes || isNaN(bytes)) return "";
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  function makeBlankScene(num) {
+    return {
+      id: uid("scn"),
+      title: `Scene ${num}`,
+      duration: 4,
+      backgroundId: "ind_veranda",
+      camera: "zoomIn",
+      mood: "neutral",
+      effect: "fog",
+      transition: "fade",
+      caption: "",
+      layers: []
+    };
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  function showBanner(message, type = "") {
-    if (!els.statusBanner) return;
-    els.statusBanner.textContent = message;
-    els.statusBanner.className = "status-banner" + (type ? ` is-${type}` : "");
-    els.statusBanner.hidden = false;
-    clearTimeout(statusTimeout);
-    statusTimeout = setTimeout(() => {
-      els.statusBanner.hidden = true;
-    }, 3600);
-  }
-
-  function setAudioFeedback(message, type = "") {
-    if (!message) {
-      els.audioFeedback.hidden = true;
-      els.audioFeedback.textContent = "";
-      return;
+  function getLayerDisplayName(layer) {
+    if (layer.kind === "character") {
+      const ch = state.characters.find((c) => c.id === layer.refId);
+      return ch ? ch.name : "Character";
     }
-    els.audioFeedback.textContent = message;
-    els.audioFeedback.className = "feedback-msg" + (type ? ` is-${type}` : "");
-    els.audioFeedback.hidden = false;
+    const pr = getAllProps().find((p) => p.id === layer.refId);
+    return pr ? pr.name : "Prop";
   }
 
+  function getCanvasSizeForAspect(aspect) {
+    return aspect === "9:16" ? { w: 540, h: 960 } : { w: 960, h: 540 };
+  }
+
+  function getRenderContext(selectedLayerId = null) {
+    return {
+      characters: state.characters,
+      backgrounds: getAllBackgrounds(),
+      customProps: state.customProps,
+      selectedLayerId
+    };
+  }
+
+  /* Hydrate all custom IndexedDB images into cached ObjectURLs */
+  async function hydrateCustomMedia() {
+    const items = [
+      ...state.customBackgrounds.map((b) => ({ id: b.mediaId })),
+      ...state.customProps.map((p) => ({ id: p.mediaId })),
+      ...state.characters.filter((c) => c.kind === "image" && c.mediaId).map((c) => ({ id: c.mediaId }))
+    ];
+    for (const item of items) {
+      if (!item.id || customUrlMap.has(item.id)) continue;
+      try {
+        const rec = await MS.loadImage(item.id);
+        if (rec && rec.blob) {
+          const url = URL.createObjectURL(rec.blob);
+          customUrlMap.set(item.id, url);
+          R.registerImageBlobUrl(item.id, url);
+        }
+      } catch (_err) {
+        // Ignore missing entries
+      }
+    }
+    renderAll();
+    renderEditorCanvas(0);
+  }
+
+  /* ---------- NAVIGATION ---------- */
   function switchTab(tabName) {
     if (!els.panels[tabName]) return;
+    stopStagePlay();
     state.activeTab = tabName;
     saveState();
 
-    Object.entries(els.panels).forEach(([key, panel]) => {
-      panel.classList.toggle("is-active", key === tabName);
-    });
-    els.navTabs.forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.tab === tabName);
-    });
-    els.bottomNavBtns.forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.tab === tabName);
-    });
+    Object.entries(els.panels).forEach(([k, el]) => el.classList.toggle("is-active", k === tabName));
+    els.navTabs.forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tabName));
+    els.bottomNavBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tabName));
 
-    if (tabName === "storyboard") {
-      renderStoryboard();
-    } else if (tabName === "editor") {
+    if (tabName === "editor") {
       renderEditor();
-    } else if (tabName === "characters") {
-      renderCharacters();
+    } else if (tabName === "library") {
+      renderLibrary();
+    } else if (tabName === "storyboard") {
+      renderStoryboard();
     } else if (tabName === "audio") {
       hydrateActiveAudio();
+    } else if (tabName === "projects") {
+      renderProjects();
     }
+  }
+
+  function switchDock(dockName) {
+    els.dockTabs.forEach((t) => t.classList.toggle("is-active", t.dataset.dock === dockName));
+    Object.entries(els.dockPanes).forEach(([k, pane]) => {
+      pane.hidden = k !== dockName;
+    });
+  }
+
+  function switchLibrarySubtab(sub) {
+    els.libTabs.forEach((b) => b.classList.toggle("is-active", b.dataset.lib === sub));
+    Object.entries(els.libPanes).forEach(([k, pane]) => {
+      pane.hidden = k !== sub;
+    });
+    renderLibrary();
   }
 
   /* ---------- PROJECTS ---------- */
@@ -400,359 +672,215 @@
 
     els.projectsList.innerHTML = state.projects
       .map((p) => {
-        const isSelected = p.id === state.activeProjectId;
-        const audioTag = p.audio
-          ? `Audio: ${escapeHtml(p.audio.source === "url" ? "URL" : "File")}`
-          : "No audio";
+        const active = p.id === state.activeProjectId;
         return `
-          <article class="project-item ${isSelected ? "is-selected" : ""}">
-            <div class="project-item-top">
-              <div>
-                <h4 class="project-item-title">${escapeHtml(p.title)}</h4>
-                ${p.notes ? `<p class="project-item-notes">${escapeHtml(p.notes)}</p>` : ""}
-              </div>
-              <span class="badge ${isSelected ? "badge-accent" : ""}">${isSelected ? "Active" : escapeHtml(p.genre)}</span>
+        <article class="project-item ${active ? "is-selected" : ""}">
+          <div class="project-item-top">
+            <div>
+              <h4 class="project-item-title">${escapeHtml(p.title)}</h4>
+              ${p.notes ? `<p class="project-item-notes">${escapeHtml(p.notes)}</p>` : ""}
             </div>
-            <div class="project-item-meta">
-              <span>${escapeHtml(p.genre)}</span>
-              <span>${escapeHtml(p.aspect)}</span>
-              <span>${p.scenes.length} scene${p.scenes.length === 1 ? "" : "s"}</span>
-              <span>${totalRuntime(p)}s</span>
-              <span>${audioTag}</span>
-            </div>
-            <div class="project-item-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-action="open-project" data-id="${p.id}">
-                Open Editor
-              </button>
-              <button type="button" class="btn btn-ghost btn-sm" data-action="audio-project" data-id="${p.id}">
-                Audio
-              </button>
-              ${state.projects.length > 1
-                ? `<button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete-project" data-id="${p.id}">Delete</button>`
-                : ""}
-            </div>
-          </article>`;
+            <span class="badge ${active ? "badge-accent" : ""}">${active ? "Active" : escapeHtml(p.aspect)}</span>
+          </div>
+          <div class="project-item-meta">
+            <span>${escapeHtml(p.genre || "Cartoon")}</span>
+            <span>${escapeHtml(p.aspect)}</span>
+            <span>${p.scenes.length} scene${p.scenes.length === 1 ? "" : "s"}</span>
+            <span>${totalRuntime(p)}s</span>
+            <span>${p.audio ? "Audio: Ready" : "No audio"}</span>
+          </div>
+          <div class="project-item-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-action="open-project" data-id="${p.id}">Open Studio</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="audio-project" data-id="${p.id}">Audio</button>
+            ${state.projects.length > 1
+              ? `<button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete-project" data-id="${p.id}">Delete</button>`
+              : ""}
+          </div>
+        </article>`;
       })
       .join("");
   }
 
-  function handleCreateProject(e) {
-    e.preventDefault();
-    const title = els.projectTitleInput.value.trim();
-    if (!title) {
-      showBanner("Please enter a project title.", "error");
-      return;
-    }
-
-    const newProj = {
-      id: uid("proj"),
-      title,
-      genre: els.projectGenreInput.value,
-      aspect: els.projectAspectInput.value,
-      notes: els.projectNotesInput.value.trim(),
-      updatedAt: Date.now(),
-      audio: null,
-      scenes: [
-        {
-          id: uid("scn"),
-          title: "Opening Shot",
-          duration: 4,
-          backdropId: "forest",
-          characterId: state.characters[0] ? state.characters[0].id : "",
-          mood: "cold",
-          effect: "fog",
-          transition: "fade",
-          caption: "Every silence in these woods has ears."
-        }
-      ]
-    };
-
-    state.projects.unshift(newProj);
-    state.activeProjectId = newProj.id;
-    state.activeSceneIndex = 0;
-    saveState();
-
-    els.createProjectForm.reset();
-    renderAll();
-    hydrateActiveAudio();
-    showBanner(`Created project "${newProj.title}".`, "success");
-    switchTab("editor");
-  }
-
-  /* ---------- AUDIO UPLOAD & URL ---------- */
-  function setAudioMode(mode) {
-    const isFile = mode === "file";
-    els.audioModeFile.classList.toggle("is-active", isFile);
-    els.audioModeFile.setAttribute("aria-selected", String(isFile));
-    els.audioModeUrl.classList.toggle("is-active", !isFile);
-    els.audioModeUrl.setAttribute("aria-selected", String(!isFile));
-    els.audioFilePane.hidden = !isFile;
-    els.audioUrlPane.hidden = isFile;
-    setAudioFeedback("");
-  }
-
-  function revokeCurrentObjectUrl() {
-    if (currentObjectUrl) {
-      URL.revokeObjectURL(currentObjectUrl);
-      currentObjectUrl = null;
-    }
-  }
-
-  function isAcceptedAudioFile(file) {
-    const lower = (file.name || "").toLowerCase();
-    const extOk = lower.endsWith(".mp3") || lower.endsWith(".wav");
-    const mime = (file.type || "").toLowerCase();
-    const mimeOk =
-      mime === "audio/mpeg" ||
-      mime === "audio/mp3" ||
-      mime === "audio/wav" ||
-      mime === "audio/x-wav" ||
-      mime === "audio/wave";
-    return extOk || mimeOk;
-  }
-
-  async function processLocalAudioFile(file) {
-    if (!file) return;
-    setAudioFeedback("");
-
-    if (!isAcceptedAudioFile(file)) {
-      setAudioFeedback(
-        `Unsupported file "${file.name}". Please select an MP3 (.mp3) or WAV (.wav) audio file.`,
-        "error"
-      );
-      return;
-    }
-
+  /* ---------- CANVAS EDITOR ---------- */
+  function renderEditorCanvas(time = 0) {
     const proj = getActiveProject();
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const mimeType = file.type || (file.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg");
-      const blob = new Blob([arrayBuffer], { type: mimeType });
-
-      await window.StudioAudioStore.saveBlob(proj.id, blob, file.name, mimeType);
-
-      proj.audio = {
-        source: "file",
-        name: file.name,
-        url: "",
-        mimeType,
-        size: file.size,
-        duration: 0
-      };
-      proj.updatedAt = Date.now();
-      saveState();
-
-      displayAudioTrack(blob, proj.audio, arrayBuffer);
-      renderProjects();
-      renderStoryboard();
-      setAudioFeedback(`Loaded "${file.name}" (${formatBytes(file.size)}) and saved locally.`, "success");
-    } catch (err) {
-      setAudioFeedback(`Could not load audio file: ${err.message || err}`, "error");
+    const scene = getActiveScene();
+    const { w, h } = getCanvasSizeForAspect(proj.aspect);
+    if (els.editorCanvas.width !== w || els.editorCanvas.height !== h) {
+      els.editorCanvas.width = w;
+      els.editorCanvas.height = h;
     }
-  }
+    els.editorStageBox.dataset.aspect = proj.aspect;
 
-  function displayAudioTrack(blobOrNull, meta, optionalArrayBuffer) {
-    revokeCurrentObjectUrl();
-
-    if (!meta) {
-      els.audioEmptyState.hidden = false;
-      els.audioPlayerArea.hidden = true;
-      els.btnRemoveAudio.hidden = true;
-      els.audioElement.removeAttribute("src");
-      els.audioElement.load();
-      return;
-    }
-
-    els.audioEmptyState.hidden = true;
-    els.audioPlayerArea.hidden = false;
-    els.btnRemoveAudio.hidden = false;
-    els.audioTrackTitle.textContent = meta.name || meta.url || "Audio Track";
-    els.audioSourceBadge.textContent = meta.source === "url" ? "URL" : "FILE";
-
-    const details = [];
-    if (meta.source === "file" && meta.size) details.push(formatBytes(meta.size));
-    if (meta.mimeType) details.push(meta.mimeType);
-    if (meta.duration > 0) details.push(`${meta.duration.toFixed(1)}s`);
-    if (meta.source === "url") details.push(meta.url);
-    els.audioTrackDetails.textContent = details.join(" • ") || "Ready";
-
-    let src = "";
-    if (blobOrNull) {
-      currentObjectUrl = URL.createObjectURL(blobOrNull);
-      src = currentObjectUrl;
-    } else if (meta.url) {
-      src = meta.url;
-    }
-
-    els.audioElement.volume = Number(els.audioVolumeRange.value);
-    els.audioElement.loop = els.audioLoopToggle.checked;
-    els.audioElement.src = src;
-    els.audioElement.load();
-
-    if (optionalArrayBuffer) {
-      window.StudioAudioStore.drawWaveformFromArrayBuffer(els.audioWaveform, optionalArrayBuffer);
-    } else {
-      window.StudioAudioStore.drawFallbackWaveform(
-        els.audioWaveform,
-        meta.source === "url" ? "External audio URL loaded" : "Saved local audio ready"
-      );
-    }
-  }
-
-  async function hydrateActiveAudio() {
-    const proj = getActiveProject();
-    els.audioProjectName.textContent = proj.title;
-
-    if (!proj.audio) {
-      displayAudioTrack(null, null);
-      return;
-    }
-
-    if (proj.audio.source === "url" && proj.audio.url) {
-      els.audioUrlInput.value = proj.audio.url;
-      displayAudioTrack(null, proj.audio, null);
-      return;
-    }
-
-    try {
-      const record = await window.StudioAudioStore.loadBlob(proj.id);
-      if (record && record.blob) {
-        const buffer = await record.blob.arrayBuffer();
-        displayAudioTrack(record.blob, proj.audio, buffer);
-      } else {
-        displayAudioTrack(null, null);
-      }
-    } catch (_err) {
-      displayAudioTrack(null, null);
-    }
-  }
-
-  function handleAudioUrlSubmit(e) {
-    e.preventDefault();
-    setAudioFeedback("");
-    const rawUrl = els.audioUrlInput.value.trim();
-
-    if (!rawUrl) {
-      setAudioFeedback("Please paste a direct MP3 or WAV audio URL.", "error");
-      return;
-    }
-
-    let parsed;
-    try {
-      parsed = new URL(rawUrl);
-    } catch (_err) {
-      setAudioFeedback("Invalid URL format. Include https:// or http://.", "error");
-      return;
-    }
-
-    if (!["http:", "https:"].includes(parsed.protocol)) {
-      setAudioFeedback("Only http:// and https:// audio URLs are supported.", "error");
-      return;
-    }
-
-    const proj = getActiveProject();
-    const pathParts = parsed.pathname.split("/");
-    const fallbackName = pathParts[pathParts.length - 1] || parsed.hostname;
-    const ext = fallbackName.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg";
-
-    window.StudioAudioStore.deleteBlob(proj.id).catch(() => {});
-
-    proj.audio = {
-      source: "url",
-      name: decodeURIComponent(fallbackName),
-      url: parsed.href,
-      mimeType: ext,
-      size: 0,
-      duration: 0
-    };
-    proj.updatedAt = Date.now();
-    saveState();
-
-    displayAudioTrack(null, proj.audio, null);
-    renderProjects();
-    renderStoryboard();
-    setAudioFeedback("Audio URL attached. Press play to verify stream playback.", "success");
-  }
-
-  async function handleGenerateDemoAudio() {
-    setAudioFeedback("");
-    try {
-      const blob = window.StudioAudioStore.generateHorrorDroneWav(3.5);
-      const file = new File([blob], "horror_drone_demo.wav", { type: "audio/wav" });
-      await processLocalAudioFile(file);
-    } catch (err) {
-      setAudioFeedback(`Could not generate demo WAV: ${err.message || err}`, "error");
-    }
-  }
-
-  async function handleRemoveAudio() {
-    const proj = getActiveProject();
-    try {
-      await window.StudioAudioStore.deleteBlob(proj.id);
-    } catch (_err) {
-      // Ignore cleanup errors
-    }
-    proj.audio = null;
-    saveState();
-    els.audioFileInput.value = "";
-    els.audioUrlInput.value = "";
-    displayAudioTrack(null, null);
-    renderProjects();
-    renderStoryboard();
-    setAudioFeedback("Audio removed from this project.", "success");
-  }
-
-  /* ---------- SCENE EDITOR ---------- */
-  function renderBackdropPicker(selectedId) {
-    els.backdropPicker.innerHTML = BACKDROPS.map(
-      (bd) => `
-        <button type="button" class="backdrop-option ${bd.id === selectedId ? "is-selected" : ""}" data-backdrop="${bd.id}">
-          <img src="${bd.src}" alt="${escapeHtml(bd.name)}" />
-          <span>${escapeHtml(bd.name)}</span>
-        </button>`
-    ).join("");
-  }
-
-  function renderCharacterSelect(selectedId) {
-    const options = [`<option value="">None (Empty Scene)</option>`];
-    state.characters.forEach((c) => {
-      options.push(`<option value="${c.id}" ${c.id === selectedId ? "selected" : ""}>${escapeHtml(c.name)} (${escapeHtml(c.role)})</option>`);
+    const ctx = els.editorCanvas.getContext("2d");
+    R.renderSceneFrame(ctx, w, h, scene, {
+      ...getRenderContext(stagePlaying ? null : state.selectedLayerId),
+      time,
+      animateMotion: stagePlaying
     });
-    els.sceneCharacterSelect.innerHTML = options.join("");
+
+    // Re-draw once background finishes loading if first paint
+    const bg = getAllBackgrounds().find((b) => b.id === scene.backgroundId);
+    if (bg && bg.src && !stagePlaying) {
+      R.ensureImageReady(bg.id, bg.src).then(() => {
+        if (!stagePlaying && state.activeTab === "editor") {
+          R.renderSceneFrame(ctx, w, h, scene, {
+            ...getRenderContext(state.selectedLayerId),
+            time: 0,
+            animateMotion: false
+          });
+        }
+      });
+    }
   }
 
-  function applyStageVisuals(stageEl, backdropEl, moodEl, charSlotEl, captionEl, scene, aspect) {
-    const bd = getBackdropById(scene.backdropId);
-    stageEl.dataset.aspect = aspect;
-    stageEl.classList.remove("effect-fog", "effect-flicker", "effect-zoom", "effect-shake");
-    if (scene.effect && scene.effect !== "none") {
-      stageEl.classList.add(`effect-${scene.effect}`);
+  function startStagePlay() {
+    stagePlaying = true;
+    els.btnStagePlay.textContent = "Pause";
+    stageStartTime = performance.now();
+    const scene = getActiveScene();
+    const dur = Math.max(1, Number(scene.duration) || 4);
+
+    function loop() {
+      if (!stagePlaying) return;
+      const elapsed = ((performance.now() - stageStartTime) / 1000) % dur;
+      renderEditorCanvas(elapsed);
+      stageRaf = requestAnimationFrame(loop);
     }
+    stageRaf = requestAnimationFrame(loop);
+  }
 
-    backdropEl.src = bd.src;
-    backdropEl.alt = bd.name;
-
-    moodEl.className = "stage-mood-layer";
-    if (scene.mood && scene.mood !== "neutral") {
-      moodEl.classList.add(`mood-${scene.mood}`);
+  function stopStagePlay() {
+    stagePlaying = false;
+    els.btnStagePlay.textContent = "Play Scene";
+    if (stageRaf) {
+      cancelAnimationFrame(stageRaf);
+      stageRaf = null;
     }
-
-    const character = getCharacterById(scene.characterId);
-    if (character && SILHOUETTES[character.silhouette]) {
-      charSlotEl.innerHTML = SILHOUETTES[character.silhouette];
-      charSlotEl.hidden = false;
-    } else {
-      charSlotEl.innerHTML = "";
-      charSlotEl.hidden = true;
+    if (state.activeTab === "editor") {
+      renderEditorCanvas(0);
     }
+  }
 
-    captionEl.textContent = scene.caption || "";
+  function renderLayerInspector() {
+    const layer = getSelectedLayer();
+    if (!layer) {
+      els.layerInspector.hidden = true;
+      els.stageEmptyHint.hidden = false;
+      return;
+    }
+    els.layerInspector.hidden = false;
+    els.stageEmptyHint.hidden = true;
+
+    els.inspectorName.textContent = getLayerDisplayName(layer);
+    els.inpLayerScale.value = String(layer.scale ?? 1);
+    els.lblLayerScale.textContent = `${Math.round((layer.scale ?? 1) * 100)}%`;
+    els.inpLayerRot.value = String(layer.rotation ?? 0);
+    els.lblLayerRot.textContent = `${layer.rotation ?? 0}°`;
+    els.inpLayerOpacity.value = String(layer.opacity ?? 1);
+    els.lblLayerOpacity.textContent = `${Math.round((layer.opacity ?? 1) * 100)}%`;
+    els.inpLayerMotion.value = layer.motion || "none";
+
+    const isChar = layer.kind === "character";
+    const chDef = isChar ? state.characters.find((c) => c.id === layer.refId) : null;
+    els.inspectorCharControls.hidden = !(isChar && chDef && chDef.kind !== "image");
+
+    if (!els.inspectorCharControls.hidden) {
+      els.expressionChips.innerHTML = CA.EXPRESSIONS.map(
+        (ex) => `<button type="button" class="chip ${layer.expression === ex.id ? "is-active" : ""}" data-expr="${ex.id}">${ex.label}</button>`
+      ).join("");
+      els.poseChips.innerHTML = CA.POSES.map(
+        (po) => `<button type="button" class="chip ${layer.pose === po.id ? "is-active" : ""}" data-pose="${po.id}">${po.label}</button>`
+      ).join("");
+    }
+  }
+
+  function renderLayersList() {
+    const scene = getActiveScene();
+    const sorted = [...(scene.layers || [])].sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0));
+    if (!sorted.length) {
+      els.layersList.innerHTML = `<p class="hint-text">No characters or props on this scene yet. Open Cast or Props to add items.</p>`;
+      return;
+    }
+    els.layersList.innerHTML = sorted
+      .map(
+        (l) => `
+        <div class="layer-row ${l.id === state.selectedLayerId ? "is-selected" : ""}" data-select-layer="${l.id}">
+          <div class="layer-row-info">
+            <strong>${escapeHtml(getLayerDisplayName(l))}</strong>
+            <span>${l.kind === "character" ? `Character • ${l.expression || "neutral"} • ${l.pose || "idle"}` : "Prop"} • Layer ${l.zIndex || 1}</span>
+          </div>
+          <div class="header-btn-group">
+            <button type="button" class="btn btn-danger-ghost btn-xs" data-del-layer="${l.id}">✕</button>
+          </div>
+        </div>`
+      )
+      .join("");
+  }
+
+  function renderEditorDock() {
+    const scene = getActiveScene();
+
+    // Background filters & picker
+    const bgCats = ["All", "Indian Cartoon", "Custom", "Classic Horror"];
+    els.bgFilterChips.innerHTML = bgCats
+      .map((c) => `<button type="button" class="chip ${state.bgFilter === c ? "is-active" : ""}" data-bg-filter="${c}">${c}</button>`)
+      .join("");
+    const bgs = getAllBackgrounds().filter((b) => state.bgFilter === "All" || b.category === state.bgFilter);
+    els.editorBgPicker.innerHTML = bgs.length
+      ? bgs
+          .map(
+            (b) => `
+          <button type="button" class="backdrop-option ${b.id === scene.backgroundId ? "is-selected" : ""}" data-pick-bg="${b.id}">
+            <img src="${b.src}" alt="${escapeHtml(b.name)}" />
+            <span>${escapeHtml(b.name)}</span>
+          </button>`
+          )
+          .join("")
+      : `<p class="hint-text">No backgrounds in this category yet. Upload or generate one below.</p>`;
+
+    // Characters tray
+    els.editorCharTray.innerHTML = state.characters
+      .map(
+        (c) => `
+        <button type="button" class="asset-mini-card" data-add-char="${c.id}">
+          <div class="asset-mini-thumb"><img src="${getCharacterThumb(c)}" alt="${escapeHtml(c.name)}" /></div>
+          <span class="asset-mini-name">${escapeHtml(c.name)}</span>
+        </button>`
+      )
+      .join("");
+
+    // Props filters & tray
+    els.propFilterChips.innerHTML = CA.PROP_CATEGORIES.map(
+      (cat) => `<button type="button" class="chip ${state.propFilter === cat ? "is-active" : ""}" data-prop-filter="${cat}">${cat}</button>`
+    ).join("");
+    const props = getAllProps().filter((p) => state.propFilter === "All" || p.category === state.propFilter);
+    els.editorPropTray.innerHTML = props.length
+      ? props
+          .map(
+            (p) => `
+          <button type="button" class="asset-mini-card" data-add-prop="${p.id}">
+            <div class="asset-mini-thumb"><img src="${getPropThumb(p)}" alt="${escapeHtml(p.name)}" /></div>
+            <span class="asset-mini-name">${escapeHtml(p.name)}</span>
+          </button>`
+          )
+          .join("")
+      : `<p class="hint-text">No props here yet. Upload a PNG prop from the Library.</p>`;
+
+    // Scene settings inputs
+    els.sceneTitleInput.value = scene.title || "";
+    els.sceneDurationInput.value = String(Number(scene.duration) || 4);
+    els.sceneCameraSelect.value = scene.camera || "static";
+    els.sceneMoodSelect.value = scene.mood || "neutral";
+    els.sceneEffectSelect.value = scene.effect || "none";
+    els.sceneTransitionSelect.value = scene.transition || "fade";
+    els.sceneCaptionInput.value = scene.caption || "";
+
+    renderLayersList();
   }
 
   function renderEditor() {
     const proj = getActiveProject();
-    const scene = getActiveScene();
-
     els.editorSceneStrip.innerHTML = proj.scenes
       .map(
         (s, idx) => `
@@ -763,184 +891,512 @@
       )
       .join("");
 
-    applyStageVisuals(
-      els.sceneStage,
-      els.stageBackdrop,
-      els.stageMoodLayer,
-      els.stageCharacterSlot,
-      els.stageCaption,
-      scene,
-      proj.aspect
-    );
-
-    els.stageSceneTag.textContent = `Scene ${state.activeSceneIndex + 1} / ${proj.scenes.length}`;
-    els.stageDurationTag.textContent = `${Number(scene.duration) || 4}s`;
-
-    els.sceneTitleInput.value = scene.title || "";
-    els.sceneDurationInput.value = String(Number(scene.duration) || 4);
-    renderBackdropPicker(scene.backdropId);
-    renderCharacterSelect(scene.characterId || "");
-    els.sceneMoodSelect.value = scene.mood || "neutral";
-    els.sceneEffectSelect.value = scene.effect || "none";
-    els.sceneTransitionSelect.value = scene.transition || "fade";
-    els.sceneCaptionInput.value = scene.caption || "";
-
     els.btnPrevScene.disabled = state.activeSceneIndex === 0;
     els.btnNextScene.disabled = state.activeSceneIndex >= proj.scenes.length - 1;
     els.btnDeleteScene.disabled = proj.scenes.length <= 1;
+
+    renderLayerInspector();
+    renderEditorDock();
+    renderEditorCanvas(0);
   }
 
-  function updateActiveSceneField(patch) {
-    const proj = getActiveProject();
+  function addLayerToActiveScene(kind, refId) {
     const scene = getActiveScene();
-    Object.assign(scene, patch);
-    proj.updatedAt = Date.now();
+    scene.layers = scene.layers || [];
+    const maxZ = scene.layers.reduce((m, l) => Math.max(m, l.zIndex || 0), 0);
+    const layer = {
+      id: uid("lyr"),
+      kind,
+      refId,
+      x: 0.42 + (scene.layers.length % 4) * 0.06,
+      y: kind === "character" ? 0.68 : 0.6,
+      scale: kind === "character" ? 0.95 : 0.72,
+      rotation: 0,
+      flipX: false,
+      zIndex: maxZ + 1,
+      opacity: 1,
+      expression: "neutral",
+      pose: "idle",
+      motion: kind === "character" ? "bob" : "none"
+    };
+    scene.layers.push(layer);
+    state.selectedLayerId = layer.id;
     saveState();
-
-    // Fast DOM sync without rebuilding focus inputs
-    applyStageVisuals(
-      els.sceneStage,
-      els.stageBackdrop,
-      els.stageMoodLayer,
-      els.stageCharacterSlot,
-      els.stageCaption,
-      scene,
-      proj.aspect
-    );
-    els.stageDurationTag.textContent = `${Number(scene.duration) || 4}s`;
-    els.statRuntime.textContent = `${totalRuntime(proj)}s`;
-
-    const activePill = els.editorSceneStrip.querySelector(`.scene-pill[data-scene-idx="${state.activeSceneIndex}"]`);
-    if (activePill) {
-      activePill.querySelector(".scene-pill-num").textContent = `SCENE ${state.activeSceneIndex + 1} • ${Number(scene.duration) || 4}s`;
-      activePill.querySelector(".scene-pill-title").textContent = scene.title || `Scene ${state.activeSceneIndex + 1}`;
-    }
+    renderLayerInspector();
+    renderLayersList();
+    renderEditorCanvas(0);
+    showBanner(`Added "${getLayerDisplayName(layer)}" — drag on canvas to position.`, "success");
   }
 
-  /* ---------- CHARACTERS ---------- */
-  function renderCharacters() {
-    els.charactersCountLabel.textContent = `${state.characters.length} character${state.characters.length === 1 ? "" : "s"}`;
+  function shiftLayerZ(layer, delta) {
+    const scene = getActiveScene();
+    const sorted = [...scene.layers].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+    const idx = sorted.findIndex((l) => l.id === layer.id);
+    if (idx < 0) return;
+    const target = idx + delta;
+    if (target < 0 || target >= sorted.length) return;
+    const tmp = sorted[target];
+    sorted[target] = sorted[idx];
+    sorted[idx] = tmp;
+    sorted.forEach((l, i) => { l.zIndex = i + 1; });
+    saveState();
+    renderLayersList();
+    renderEditorCanvas(0);
+  }
+
+  /* ---------- POINTER DRAG & RESIZE ON CANVAS ---------- */
+  function canvasPointFromEvent(e) {
+    const rect = els.editorCanvas.getBoundingClientRect();
+    const scaleX = els.editorCanvas.width / Math.max(1, rect.width);
+    const scaleY = els.editorCanvas.height / Math.max(1, rect.height);
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  }
+
+  function bindCanvasDrag() {
+    els.editorCanvas.addEventListener("pointerdown", (e) => {
+      if (stagePlaying) stopStagePlay();
+      const pt = canvasPointFromEvent(e);
+      const scene = getActiveScene();
+      const w = els.editorCanvas.width;
+      const h = els.editorCanvas.height;
+
+      // Check resize knob on currently selected layer first
+      const sel = getSelectedLayer();
+      if (sel) {
+        const b = R.getLayerBounds(sel, w, h);
+        const kx = b.cx + b.halfW;
+        const ky = b.cy + b.halfH;
+        const dist = Math.hypot(pt.x - kx, pt.y - ky);
+        if (dist <= 28) {
+          els.editorCanvas.setPointerCapture(e.pointerId);
+          dragState = {
+            mode: "resize",
+            layer: sel,
+            startDist: Math.max(20, Math.hypot(pt.x - b.cx, pt.y - b.cy)),
+            startScale: sel.scale || 1
+          };
+          return;
+        }
+      }
+
+      // Hit-test layers top-to-bottom
+      const topDown = [...(scene.layers || [])].sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0));
+      let hit = null;
+      for (const layer of topDown) {
+        const b = R.getLayerBounds(layer, w, h);
+        if (
+          pt.x >= b.cx - b.halfW - 10 &&
+          pt.x <= b.cx + b.halfW + 10 &&
+          pt.y >= b.cy - b.halfH - 10 &&
+          pt.y <= b.cy + b.halfH + 10
+        ) {
+          hit = layer;
+          break;
+        }
+      }
+
+      if (hit) {
+        state.selectedLayerId = hit.id;
+        els.editorCanvas.setPointerCapture(e.pointerId);
+        dragState = {
+          mode: "move",
+          layer: hit,
+          offsetX: pt.x - (hit.x ?? 0.5) * w,
+          offsetY: pt.y - (hit.y ?? 0.6) * h
+        };
+      } else {
+        state.selectedLayerId = null;
+        dragState = null;
+      }
+
+      renderLayerInspector();
+      renderLayersList();
+      renderEditorCanvas(0);
+    });
+
+    els.editorCanvas.addEventListener("pointermove", (e) => {
+      if (!dragState) return;
+      const pt = canvasPointFromEvent(e);
+      const w = els.editorCanvas.width;
+      const h = els.editorCanvas.height;
+
+      if (dragState.mode === "move") {
+        dragState.layer.x = Math.max(0.05, Math.min(0.95, (pt.x - dragState.offsetX) / w));
+        dragState.layer.y = Math.max(0.08, Math.min(0.95, (pt.y - dragState.offsetY) / h));
+      } else if (dragState.mode === "resize") {
+        const b = R.getLayerBounds(dragState.layer, w, h);
+        const curDist = Math.max(15, Math.hypot(pt.x - b.cx, pt.y - b.cy));
+        const nextScale = dragState.startScale * (curDist / dragState.startDist);
+        dragState.layer.scale = Math.max(0.25, Math.min(2.6, Number(nextScale.toFixed(2))));
+        els.inpLayerScale.value = String(dragState.layer.scale);
+        els.lblLayerScale.textContent = `${Math.round(dragState.layer.scale * 100)}%`;
+      }
+      renderEditorCanvas(0);
+    });
+
+    const endDrag = () => {
+      if (!dragState) return;
+      dragState = null;
+      saveState();
+      renderLayersList();
+    };
+    els.editorCanvas.addEventListener("pointerup", endDrag);
+    els.editorCanvas.addEventListener("pointercancel", endDrag);
+  }
+
+  /* ---------- LIBRARY ---------- */
+  function readBuilderDna() {
+    const outfit = els.charOutfitInput.value;
+    return {
+      skin: els.charSkinInput.value,
+      skinShadow: "#8d5836",
+      hair: "#1a1514",
+      outfit,
+      primary: els.charPrimaryInput.value,
+      secondary: els.charSecondaryInput.value,
+      bottom: "#2a3242",
+      glasses: els.charGlassesInput.checked,
+      bindi: els.charBindiInput.checked,
+      mustache: els.charMustacheInput.checked,
+      hood: outfit === "hooded"
+    };
+  }
+
+  function updateBuilderPreview() {
+    els.builderCharPreview.src = CA.renderCharacterToDataUrl(readBuilderDna(), { expression: "neutral", pose: "idle" });
+  }
+
+  function renderLibrary() {
+    updateBuilderPreview();
+
+    // Characters
+    els.charactersCountLabel.textContent = `${state.characters.length} characters`;
     els.charactersGrid.innerHTML = state.characters
       .map(
         (c) => `
         <article class="char-card">
-          <div class="char-avatar">${SILHOUETTES[c.silhouette] || SILHOUETTES.watcher}</div>
+          <div class="char-avatar"><img src="${getCharacterThumb(c)}" alt="${escapeHtml(c.name)}" /></div>
           <div class="char-body">
             <div class="char-head">
               <strong>${escapeHtml(c.name)}</strong>
-              <span class="badge">${escapeHtml(c.role)}</span>
+              <span class="badge">${escapeHtml(c.kind === "image" ? "PNG" : c.role)}</span>
             </div>
-            <p class="char-notes">${escapeHtml(c.notes || "No notes yet.")}</p>
+            <p class="char-notes">${escapeHtml(c.notes || "Reusable character")}</p>
             <div class="char-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-action="cast-char" data-id="${c.id}">
-                Cast in Scene
-              </button>
+              <button type="button" class="btn btn-secondary btn-xs" data-lib-cast="${c.id}">Add to Scene</button>
+              ${c.kind !== "image"
+                ? `<button type="button" class="btn btn-ghost btn-xs" data-lib-dl="${c.id}">PNG</button>`
+                : ""}
               ${!c.builtIn
-                ? `<button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete-char" data-id="${c.id}">Remove</button>`
+                ? `<button type="button" class="btn btn-danger-ghost btn-xs" data-lib-del-char="${c.id}">Delete</button>`
                 : ""}
             </div>
           </div>
         </article>`
       )
       .join("");
+
+    // Props
+    const props = getAllProps();
+    els.propsCountLabel.textContent = `${props.length} props`;
+    els.libraryPropsGrid.innerHTML = props
+      .map(
+        (p) => `
+        <button type="button" class="asset-mini-card" data-lib-add-prop="${p.id}">
+          <div class="asset-mini-thumb"><img src="${getPropThumb(p)}" alt="${escapeHtml(p.name)}" /></div>
+          <span class="asset-mini-name">${escapeHtml(p.name)}</span>
+          <span class="meta-text" style="font-size:0.68rem;">${escapeHtml(p.category)}</span>
+        </button>`
+      )
+      .join("");
+
+    // Backgrounds
+    const bgs = getAllBackgrounds();
+    els.bgsCountLabel.textContent = `${bgs.length} backgrounds`;
+    els.libraryBgsGrid.innerHTML = bgs
+      .map(
+        (b) => `
+        <button type="button" class="backdrop-option" data-lib-use-bg="${b.id}">
+          <img src="${b.src}" alt="${escapeHtml(b.name)}" />
+          <span>${escapeHtml(b.name)} (${escapeHtml(b.category)})</span>
+        </button>`
+      )
+      .join("");
   }
 
-  function handleCreateCharacter(e) {
-    e.preventDefault();
-    const name = els.charNameInput.value.trim();
-    if (!name) return;
+  async function handleUploadBackground(file, customName) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showBanner("Please select an image file (JPG, PNG, or WebP).", "error");
+      return;
+    }
+    const mediaId = uid("bg");
+    const name = (customName || file.name.replace(/\.[^.]+$/, "")).slice(0, 48);
+    try {
+      await MS.saveImage(mediaId, file, { name, kind: "background", mimeType: file.type });
+      const url = URL.createObjectURL(file);
+      customUrlMap.set(mediaId, url);
+      R.registerImageBlobUrl(mediaId, url);
 
-    state.characters.push({
-      id: uid("char"),
-      name,
-      role: els.charRoleInput.value,
-      silhouette: els.charSilhouetteInput.value,
-      notes: els.charNotesInput.value.trim(),
-      builtIn: false
-    });
-    saveState();
-    els.createCharacterForm.reset();
-    renderCharacters();
-    renderProjects();
-    renderCharacterSelect(getActiveScene().characterId || "");
-    showBanner(`Added "${name}" to the character library.`, "success");
+      state.customBackgrounds.unshift({ id: mediaId, name, category: "Custom", mediaId });
+      getActiveScene().backgroundId = mediaId;
+      state.bgFilter = "Custom";
+      saveState();
+      renderEditor();
+      renderLibrary();
+      showBanner(`Uploaded & applied background "${name}".`, "success");
+    } catch (err) {
+      showBanner(`Background upload failed: ${err.message || err}`, "error");
+    }
   }
 
-  /* ---------- STORYBOARD ---------- */
+  async function handleUploadCharacterPng(file, customName, autoCutout) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showBanner("Please choose a PNG, WebP, or image file.", "error");
+      return;
+    }
+    try {
+      let blob = file;
+      if (autoCutout) {
+        showBanner("Removing solid background color...", "");
+        blob = await MS.removeSolidBackgroundToPng(file);
+      }
+      const mediaId = uid("cimg");
+      const name = (customName || file.name.replace(/\.[^.]+$/, "")).slice(0, 48);
+      await MS.saveImage(mediaId, blob, { name, kind: "character", mimeType: blob.type || "image/png" });
+      const url = URL.createObjectURL(blob);
+      customUrlMap.set(mediaId, url);
+      R.registerImageBlobUrl(mediaId, url);
+
+      state.characters.unshift({
+        id: uid("char"),
+        name,
+        role: "Custom PNG",
+        kind: "image",
+        mediaId,
+        notes: autoCutout ? "Uploaded with auto-transparent background." : "Uploaded transparent PNG character.",
+        builtIn: false
+      });
+      saveState();
+      renderLibrary();
+      renderEditorDock();
+      showBanner(`Added PNG character "${name}" to your reusable library.`, "success");
+    } catch (err) {
+      showBanner(`Character upload failed: ${err.message || err}`, "error");
+    }
+  }
+
+  async function handleUploadProp(file, customName, category, autoCutout) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showBanner("Please choose a PNG, WebP, or image file for the prop.", "error");
+      return;
+    }
+    try {
+      let blob = file;
+      if (autoCutout) {
+        blob = await MS.removeSolidBackgroundToPng(file);
+      }
+      const mediaId = uid("pimg");
+      const name = (customName || file.name.replace(/\.[^.]+$/, "")).slice(0, 48);
+      await MS.saveImage(mediaId, blob, { name, kind: "prop", mimeType: blob.type || "image/png" });
+      const url = URL.createObjectURL(blob);
+      customUrlMap.set(mediaId, url);
+      R.registerImageBlobUrl(mediaId, url);
+
+      state.customProps.unshift({ id: mediaId, name, category: category || "Custom", mediaId });
+      state.propFilter = category || "Custom";
+      saveState();
+      renderLibrary();
+      renderEditorDock();
+      showBanner(`Uploaded prop "${name}" to ${category}.`, "success");
+    } catch (err) {
+      showBanner(`Prop upload failed: ${err.message || err}`, "error");
+    }
+  }
+
+  /* ---------- AUDIO (PRESERVED) ---------- */
+  function setAudioMode(mode) {
+    const isFile = mode === "file";
+    els.audioModeFile.classList.toggle("is-active", isFile);
+    els.audioModeUrl.classList.toggle("is-active", !isFile);
+    els.audioFilePane.hidden = !isFile;
+    els.audioUrlPane.hidden = isFile;
+    setAudioFeedback("");
+  }
+
+  function setAudioFeedback(msg, type = "") {
+    if (!msg) {
+      els.audioFeedback.hidden = true;
+      return;
+    }
+    els.audioFeedback.textContent = msg;
+    els.audioFeedback.className = "feedback-msg" + (type ? ` is-${type}` : "");
+    els.audioFeedback.hidden = false;
+  }
+
+  function displayAudioTrack(blobOrNull, meta, buf) {
+    if (currentAudioObjectUrl) {
+      URL.revokeObjectURL(currentAudioObjectUrl);
+      currentAudioObjectUrl = null;
+    }
+    if (!meta) {
+      els.audioEmptyState.hidden = false;
+      els.audioPlayerArea.hidden = true;
+      els.btnRemoveAudio.hidden = true;
+      els.audioElement.removeAttribute("src");
+      els.audioElement.load();
+      return;
+    }
+    els.audioEmptyState.hidden = true;
+    els.audioPlayerArea.hidden = false;
+    els.btnRemoveAudio.hidden = false;
+    els.audioTrackTitle.textContent = meta.name || meta.url || "Audio Track";
+    els.audioSourceBadge.textContent = meta.source === "url" ? "URL" : "FILE";
+    const info = [];
+    if (meta.source === "file" && meta.size) info.push(formatBytes(meta.size));
+    if (meta.mimeType) info.push(meta.mimeType);
+    if (meta.duration > 0) info.push(`${meta.duration.toFixed(1)}s`);
+    els.audioTrackDetails.textContent = info.join(" • ") || "Ready";
+
+    let src = "";
+    if (blobOrNull) {
+      currentAudioObjectUrl = URL.createObjectURL(blobOrNull);
+      src = currentAudioObjectUrl;
+    } else if (meta.url) {
+      src = meta.url;
+    }
+    els.audioElement.volume = Number(els.audioVolumeRange.value);
+    els.audioElement.loop = els.audioLoopToggle.checked;
+    els.audioElement.src = src;
+    els.audioElement.load();
+
+    if (buf) AS.drawWaveformFromArrayBuffer(els.audioWaveform, buf);
+    else AS.drawFallbackWaveform(els.audioWaveform, meta.source === "url" ? "Audio URL loaded" : "Saved audio ready");
+  }
+
+  async function hydrateActiveAudio() {
+    const proj = getActiveProject();
+    els.audioProjectName.textContent = proj.title;
+    if (!proj.audio) {
+      displayAudioTrack(null, null);
+      return;
+    }
+    if (proj.audio.source === "url") {
+      els.audioUrlInput.value = proj.audio.url || "";
+      displayAudioTrack(null, proj.audio, null);
+      return;
+    }
+    try {
+      const rec = await AS.loadBlob(proj.id);
+      if (rec && rec.blob) {
+        const buf = await rec.blob.arrayBuffer();
+        displayAudioTrack(rec.blob, proj.audio, buf);
+      } else {
+        displayAudioTrack(null, null);
+      }
+    } catch (_err) {
+      displayAudioTrack(null, null);
+    }
+  }
+
+  async function processLocalAudioFile(file) {
+    if (!file) return;
+    setAudioFeedback("");
+    const lower = (file.name || "").toLowerCase();
+    const ok = lower.endsWith(".mp3") || lower.endsWith(".wav") || (file.type || "").startsWith("audio/");
+    if (!ok) {
+      setAudioFeedback(`Unsupported file "${file.name}". Select an MP3 (.mp3) or WAV (.wav) file.`, "error");
+      return;
+    }
+    const proj = getActiveProject();
+    try {
+      const buf = await file.arrayBuffer();
+      const mimeType = file.type || (lower.endsWith(".wav") ? "audio/wav" : "audio/mpeg");
+      const blob = new Blob([buf], { type: mimeType });
+      await AS.saveBlob(proj.id, blob, file.name, mimeType);
+      proj.audio = { source: "file", name: file.name, url: "", mimeType, size: file.size, duration: 0 };
+      saveState();
+      displayAudioTrack(blob, proj.audio, buf);
+      renderProjects();
+      renderStoryboard();
+      setAudioFeedback(`Loaded "${file.name}" (${formatBytes(file.size)}) and saved locally.`, "success");
+    } catch (err) {
+      setAudioFeedback(`Could not load audio: ${err.message || err}`, "error");
+    }
+  }
+
+  /* ---------- STORYBOARD, PREVIEW & VIDEO EXPORT ---------- */
   function renderStoryboard() {
     const proj = getActiveProject();
     const total = totalRuntime(proj);
-
     els.sbSummaryProject.textContent = `Project: ${proj.title}`;
     els.sbSummaryScenes.textContent = `${proj.scenes.length} scene${proj.scenes.length === 1 ? "" : "s"}`;
     els.sbSummaryDuration.textContent = `${total}s total`;
     els.sbSummaryAudio.textContent = proj.audio ? `Audio: ${proj.audio.name}` : "No audio attached";
 
     els.storyboardGrid.innerHTML = proj.scenes
-      .map((s, idx) => {
-        const bd = getBackdropById(s.backdropId);
-        const char = getCharacterById(s.characterId);
-        return `
-          <article class="sb-card" data-edit-scene="${idx}">
-            <div class="sb-thumb">
-              <img src="${bd.src}" alt="${escapeHtml(bd.name)}" />
-              <span class="sb-thumb-num">SCENE ${idx + 1}</span>
-              <span class="sb-thumb-dur">${Number(s.duration) || 4}s</span>
+      .map(
+        (s, idx) => `
+        <article class="sb-card" data-sb-edit="${idx}">
+          <div class="sb-thumb">
+            <canvas width="480" height="270" data-sb-canvas="${idx}"></canvas>
+            <span class="sb-thumb-num">SCENE ${idx + 1}</span>
+            <span class="sb-thumb-dur">${Number(s.duration) || 4}s</span>
+          </div>
+          <div class="sb-body">
+            <h4 class="sb-title">${escapeHtml(s.title || `Scene ${idx + 1}`)}</h4>
+            <p class="sb-caption">${s.caption ? escapeHtml(s.caption) : "No caption"}</p>
+            <div class="sb-tags">
+              <span class="badge">${escapeHtml(s.camera || "static")}</span>
+              <span class="badge">${escapeHtml(s.effect || "none")}</span>
+              <span class="badge badge-accent">${(s.layers || []).length} layer${(s.layers || []).length === 1 ? "" : "s"}</span>
             </div>
-            <div class="sb-body">
-              <h4 class="sb-title">${escapeHtml(s.title || `Scene ${idx + 1}`)}</h4>
-              <p class="sb-caption">${s.caption ? escapeHtml(s.caption) : "No caption set"}</p>
-              <div class="sb-tags">
-                <span class="badge">${escapeHtml(s.mood || "neutral")}</span>
-                <span class="badge">${escapeHtml(s.effect || "none")}</span>
-                ${char ? `<span class="badge badge-accent">${escapeHtml(char.name)}</span>` : ""}
-              </div>
-            </div>
-          </article>`;
-      })
+          </div>
+        </article>`
+      )
       .join("");
-  }
 
-  /* ---------- STORYBOARD PLAYBACK PREVIEW ---------- */
-  function getSceneAtTime(scenes, elapsed) {
-    let cursor = 0;
-    for (let i = 0; i < scenes.length; i++) {
-      const dur = Math.max(1, Number(scenes[i].duration) || 4);
-      if (elapsed < cursor + dur || i === scenes.length - 1) {
-        return { index: i, scene: scenes[i] };
+    // Render live miniature frames
+    proj.scenes.forEach((s, idx) => {
+      const c = els.storyboardGrid.querySelector(`canvas[data-sb-canvas="${idx}"]`);
+      if (!c) return;
+      const ctx = c.getContext("2d");
+      R.renderSceneFrame(ctx, 480, 270, s, { ...getRenderContext(null), time: 0, animateMotion: false });
+      const bg = getAllBackgrounds().find((b) => b.id === s.backgroundId);
+      if (bg && bg.src) {
+        R.ensureImageReady(bg.id, bg.src).then(() => {
+          R.renderSceneFrame(ctx, 480, 270, s, { ...getRenderContext(null), time: 0, animateMotion: false });
+        });
       }
-      cursor += dur;
-    }
-    return { index: 0, scene: scenes[0] };
+    });
   }
 
-  function updatePreviewFrame() {
+  function startPreviewModal() {
+    const proj = getActiveProject();
+    const { w, h } = getCanvasSizeForAspect(proj.aspect);
+    els.previewCanvas.width = w;
+    els.previewCanvas.height = h;
+    els.previewStageBox.dataset.aspect = proj.aspect;
+    els.previewModal.hidden = false;
+
+    previewPausedAt = 0;
+    if (els.audioElement.src) {
+      els.audioElement.currentTime = 0;
+    }
+    resumePreview();
+  }
+
+  function resumePreview() {
     const proj = getActiveProject();
     const total = Math.max(1, totalRuntime(proj));
-    const { index, scene } = getSceneAtTime(proj.scenes, previewElapsed);
-
-    if (index !== previewCurrentSceneIdx) {
-      previewCurrentSceneIdx = index;
-      applyStageVisuals(
-        els.previewStage,
-        els.previewBackdrop,
-        els.previewMoodLayer,
-        els.previewCharacterSlot,
-        els.previewCaption,
-        scene,
-        proj.aspect
-      );
-      els.previewSceneLabel.textContent = `Scene ${index + 1} / ${proj.scenes.length} — ${scene.title}`;
-    }
-
-    els.previewTimeLabel.textContent = `${Math.min(previewElapsed, total).toFixed(1)}s / ${total.toFixed(1)}s`;
-    els.previewProgressFill.style.width = `${Math.min(100, (previewElapsed / total) * 100)}%`;
-  }
-
-  function startPreviewPlayback() {
-    const proj = getActiveProject();
     previewPlaying = true;
     els.btnTogglePreviewPlay.textContent = "Pause";
+    previewStart = performance.now() - previewPausedAt * 1000;
 
     if (proj.audio && els.audioElement.src) {
       els.audioElement.loop = els.audioLoopToggle.checked;
@@ -950,72 +1406,176 @@
       els.previewAudioStatus.textContent = "Audio: None";
     }
 
-    clearInterval(previewTimer);
-    previewTimer = setInterval(() => {
+    const ctx = els.previewCanvas.getContext("2d");
+    const w = els.previewCanvas.width;
+    const h = els.previewCanvas.height;
+
+    function tick() {
       if (!previewPlaying) return;
-      const total = Math.max(1, totalRuntime(getActiveProject()));
-      previewElapsed += 0.1;
-      if (previewElapsed >= total) {
-        previewElapsed = total;
-        updatePreviewFrame();
-        pausePreviewPlayback();
+      const elapsed = (performance.now() - previewStart) / 1000;
+      if (elapsed >= total) {
+        previewPausedAt = total;
+        pausePreview();
+        els.previewProgressFill.style.width = "100%";
+        els.previewTimeLabel.textContent = `${total.toFixed(1)}s / ${total.toFixed(1)}s`;
         return;
       }
-      updatePreviewFrame();
-    }, 100);
+
+      let cursor = 0;
+      let idx = 0;
+      let localTime = 0;
+      for (let i = 0; i < proj.scenes.length; i++) {
+        const d = Math.max(1, Number(proj.scenes[i].duration) || 4);
+        if (elapsed < cursor + d || i === proj.scenes.length - 1) {
+          idx = i;
+          localTime = elapsed - cursor;
+          break;
+        }
+        cursor += d;
+      }
+
+      const scene = proj.scenes[idx];
+      const dur = Math.max(1, Number(scene.duration) || 4);
+      let transitionAlpha = 0;
+      if (scene.transition === "fade" || scene.transition === "dip") {
+        const edge = 0.35;
+        if (localTime < edge) transitionAlpha = 1 - localTime / edge;
+        else if (localTime > dur - edge) transitionAlpha = (localTime - (dur - edge)) / edge;
+      }
+
+      R.renderSceneFrame(ctx, w, h, scene, {
+        ...getRenderContext(null),
+        time: localTime,
+        progress: localTime / dur,
+        transitionAlpha,
+        animateMotion: true
+      });
+      els.previewProgressFill.style.width = `${(elapsed / total) * 100}%`;
+      els.previewTimeLabel.textContent = `${elapsed.toFixed(1)}s / ${total.toFixed(1)}s`;
+      previewRaf = requestAnimationFrame(tick);
+    }
+    previewRaf = requestAnimationFrame(tick);
   }
 
-  function pausePreviewPlayback() {
+  function pausePreview() {
+    if (previewPlaying) {
+      previewPausedAt = Math.max(0, (performance.now() - previewStart) / 1000);
+    }
     previewPlaying = false;
     els.btnTogglePreviewPlay.textContent = "Play";
-    clearInterval(previewTimer);
+    if (previewRaf) {
+      cancelAnimationFrame(previewRaf);
+      previewRaf = null;
+    }
     els.audioElement.pause();
   }
 
-  function openPreviewModal() {
-    previewElapsed = 0;
-    previewCurrentSceneIdx = -1;
-    els.previewModal.hidden = false;
-    if (els.audioElement.src) {
-      els.audioElement.currentTime = 0;
-    }
-    updatePreviewFrame();
-    startPreviewPlayback();
-  }
+  async function runVideoExport() {
+    const proj = getActiveProject();
+    els.exportModal.hidden = false;
+    els.exportProgressArea.hidden = false;
+    els.exportDoneArea.hidden = true;
+    els.exportErrorArea.hidden = true;
+    els.exportProgressFill.style.width = "0%";
+    els.exportStatusText.textContent = "Preparing scenes and audio...";
 
-  function closePreviewModal() {
-    pausePreviewPlayback();
-    els.previewModal.hidden = true;
+    try {
+      const result = await EX.exportProjectVideo(
+        proj,
+        {
+          ...getRenderContext(null),
+          audioSrc: proj.audio && els.audioElement.src ? els.audioElement.src : null,
+          audioLoop: els.audioLoopToggle.checked,
+          audioVolume: Number(els.audioVolumeRange.value)
+        },
+        (p) => {
+          els.exportProgressFill.style.width = `${p.percent}%`;
+          els.exportStatusText.textContent = `Rendering Scene ${p.sceneIndex + 1}/${p.sceneCount} • ${p.percent}%`;
+        }
+      );
+
+      if (exportVideoUrl) URL.revokeObjectURL(exportVideoUrl);
+      exportVideoUrl = URL.createObjectURL(result.blob);
+      els.exportResultVideo.src = exportVideoUrl;
+      els.btnDownloadVideo.href = exportVideoUrl;
+      els.btnDownloadVideo.download = result.filename;
+      els.exportResultMeta.textContent = `${result.filename} • ${formatBytes(result.blob.size)} • ${result.hasAudio ? "Audio included" : "Video only"}`;
+      els.exportProgressArea.hidden = true;
+      els.exportDoneArea.hidden = false;
+    } catch (err) {
+      els.exportProgressArea.hidden = true;
+      els.exportErrorArea.textContent = err.message || String(err);
+      els.exportErrorArea.hidden = false;
+    }
   }
 
   function renderAll() {
     renderProjects();
     renderEditor();
-    renderCharacters();
+    renderLibrary();
     renderStoryboard();
   }
 
-  /* ---------- EVENT LISTENERS ---------- */
+  /* ---------- EVENTS ---------- */
   function bindEvents() {
-    els.navTabs.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
-    els.bottomNavBtns.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+    els.navTabs.forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    els.bottomNavBtns.forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    els.dockTabs.forEach((b) => b.addEventListener("click", () => switchDock(b.dataset.dock)));
+    els.libTabs.forEach((b) => b.addEventListener("click", () => switchLibrarySubtab(b.dataset.lib)));
 
     els.btnHeaderNewProject.addEventListener("click", () => {
       switchTab("projects");
       els.projectTitleInput.focus();
     });
 
-    els.createProjectForm.addEventListener("submit", handleCreateProject);
+    // Projects
+    els.createProjectForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = els.projectTitleInput.value.trim();
+      if (!title) return;
+      const np = {
+        id: uid("proj"),
+        title,
+        genre: els.projectGenreInput.value,
+        aspect: els.projectAspectInput.value,
+        notes: els.projectNotesInput.value.trim(),
+        updatedAt: Date.now(),
+        audio: null,
+        scenes: [
+          {
+            id: uid("scn"),
+            title: "Opening Shot",
+            duration: 5,
+            backgroundId: "ind_village",
+            camera: "zoomIn",
+            mood: "nightBlue",
+            effect: "fog",
+            transition: "fade",
+            caption: "",
+            layers: []
+          }
+        ]
+      };
+      state.projects.unshift(np);
+      state.activeProjectId = np.id;
+      state.activeSceneIndex = 0;
+      state.selectedLayerId = null;
+      saveState();
+      els.createProjectForm.reset();
+      renderAll();
+      hydrateActiveAudio();
+      switchTab("editor");
+      showBanner(`Created project "${np.title}".`, "success");
+    });
 
     els.projectsList.addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-action]");
       if (!btn) return;
-      const id = btn.dataset.id;
-      const action = btn.dataset.action;
-
+      const { action, id } = btn.dataset;
       if (action === "open-project" || action === "audio-project") {
         state.activeProjectId = id;
         state.activeSceneIndex = 0;
+        state.selectedLayerId = null;
         saveState();
         renderAll();
         hydrateActiveAudio();
@@ -1026,7 +1586,7 @@
           state.activeProjectId = state.projects[0].id;
           state.activeSceneIndex = 0;
         }
-        window.StudioAudioStore.deleteBlob(id).catch(() => {});
+        AS.deleteBlob(id).catch(() => {});
         saveState();
         renderAll();
         hydrateActiveAudio();
@@ -1037,215 +1597,421 @@
     // Audio
     els.audioModeFile.addEventListener("click", () => setAudioMode("file"));
     els.audioModeUrl.addEventListener("click", () => setAudioMode("url"));
-    els.audioFileInput.addEventListener("change", (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (file) processLocalAudioFile(file);
-    });
-    els.audioDropzone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      els.audioDropzone.classList.add("is-dragover");
-    });
-    els.audioDropzone.addEventListener("dragleave", () => {
-      els.audioDropzone.classList.remove("is-dragover");
-    });
+    els.audioFileInput.addEventListener("change", (e) => processLocalAudioFile(e.target.files[0]));
+    els.audioDropzone.addEventListener("dragover", (e) => { e.preventDefault(); els.audioDropzone.classList.add("is-dragover"); });
+    els.audioDropzone.addEventListener("dragleave", () => els.audioDropzone.classList.remove("is-dragover"));
     els.audioDropzone.addEventListener("drop", (e) => {
       e.preventDefault();
       els.audioDropzone.classList.remove("is-dragover");
-      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (file) processLocalAudioFile(file);
+      if (e.dataTransfer.files[0]) processLocalAudioFile(e.dataTransfer.files[0]);
     });
-    els.btnGenerateDemoAudio.addEventListener("click", handleGenerateDemoAudio);
-    els.audioUrlForm.addEventListener("submit", handleAudioUrlSubmit);
-    els.btnRemoveAudio.addEventListener("click", handleRemoveAudio);
-
+    els.btnGenerateDemoAudio.addEventListener("click", async () => {
+      const blob = AS.generateHorrorDroneWav(3.5);
+      await processLocalAudioFile(new File([blob], "horror_drone_demo.wav", { type: "audio/wav" }));
+    });
+    els.audioUrlForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const raw = els.audioUrlInput.value.trim();
+      if (!raw) { setAudioFeedback("Please paste a direct MP3 or WAV URL.", "error"); return; }
+      let u;
+      try { u = new URL(raw); } catch (_err) { setAudioFeedback("Invalid URL format. Include https:// or http://.", "error"); return; }
+      if (!["http:", "https:"].includes(u.protocol)) { setAudioFeedback("Only http:// and https:// URLs are supported.", "error"); return; }
+      const proj = getActiveProject();
+      AS.deleteBlob(proj.id).catch(() => {});
+      proj.audio = { source: "url", name: decodeURIComponent(u.pathname.split("/").pop() || u.hostname), url: u.href, mimeType: "audio/mpeg", size: 0, duration: 0 };
+      saveState();
+      displayAudioTrack(null, proj.audio, null);
+      renderProjects();
+      renderStoryboard();
+      setAudioFeedback("Audio URL attached. Press play to verify stream playback.", "success");
+    });
+    els.btnRemoveAudio.addEventListener("click", async () => {
+      const proj = getActiveProject();
+      await AS.deleteBlob(proj.id).catch(() => {});
+      proj.audio = null;
+      saveState();
+      els.audioFileInput.value = "";
+      els.audioUrlInput.value = "";
+      displayAudioTrack(null, null);
+      renderProjects();
+      renderStoryboard();
+      setAudioFeedback("Audio removed.", "success");
+    });
     els.audioVolumeRange.addEventListener("input", () => {
-      const val = Number(els.audioVolumeRange.value);
-      els.audioElement.volume = val;
-      els.audioVolumeLabel.textContent = `${Math.round(val * 100)}%`;
+      els.audioElement.volume = Number(els.audioVolumeRange.value);
+      els.audioVolumeLabel.textContent = `${Math.round(Number(els.audioVolumeRange.value) * 100)}%`;
     });
-
-    els.audioLoopToggle.addEventListener("change", () => {
-      els.audioElement.loop = els.audioLoopToggle.checked;
-    });
-
+    els.audioLoopToggle.addEventListener("change", () => { els.audioElement.loop = els.audioLoopToggle.checked; });
     els.audioElement.addEventListener("loadedmetadata", () => {
       const proj = getActiveProject();
       if (proj.audio && isFinite(els.audioElement.duration)) {
         proj.audio.duration = els.audioElement.duration;
         saveState();
-        const details = [];
-        if (proj.audio.source === "file" && proj.audio.size) details.push(formatBytes(proj.audio.size));
-        if (proj.audio.mimeType) details.push(proj.audio.mimeType);
-        details.push(`${proj.audio.duration.toFixed(1)}s`);
-        if (proj.audio.source === "url") details.push(proj.audio.url);
-        els.audioTrackDetails.textContent = details.join(" • ");
       }
     });
 
-    els.audioElement.addEventListener("error", () => {
-      const proj = getActiveProject();
-      if (!proj.audio || !els.audioElement.src) return;
-      if (proj.audio.source === "url") {
-        setAudioFeedback(
-          "Could not play this audio URL. Check that the link is a direct MP3/WAV file and allows browser playback (CORS/HTTPS).",
-          "error"
-        );
-      } else {
-        setAudioFeedback("Browser could not decode this audio file. Try a standard MP3 or PCM WAV file.", "error");
-      }
-    });
-
-    // Editor
+    // Scene Editor controls
+    els.btnStagePlay.addEventListener("click", () => (stagePlaying ? stopStagePlay() : startStagePlay()));
     els.editorSceneStrip.addEventListener("click", (e) => {
       const pill = e.target.closest("button[data-scene-idx]");
       if (!pill) return;
+      stopStagePlay();
       state.activeSceneIndex = Number(pill.dataset.sceneIdx);
+      state.selectedLayerId = null;
       saveState();
       renderEditor();
     });
-
     els.btnAddScene.addEventListener("click", () => {
       const proj = getActiveProject();
-      proj.scenes.push(makeDefaultScene(proj.scenes.length + 1));
+      proj.scenes.push(makeBlankScene(proj.scenes.length + 1));
       state.activeSceneIndex = proj.scenes.length - 1;
+      state.selectedLayerId = null;
       saveState();
       renderAll();
-      showBanner("Added a new scene.", "success");
+      showBanner("Added new scene.", "success");
     });
-
     els.btnPrevScene.addEventListener("click", () => {
-      if (state.activeSceneIndex > 0) {
-        state.activeSceneIndex -= 1;
-        saveState();
-        renderEditor();
-      }
+      if (state.activeSceneIndex > 0) { state.activeSceneIndex--; state.selectedLayerId = null; saveState(); renderEditor(); }
     });
-
     els.btnNextScene.addEventListener("click", () => {
       const proj = getActiveProject();
-      if (state.activeSceneIndex < proj.scenes.length - 1) {
-        state.activeSceneIndex += 1;
-        saveState();
-        renderEditor();
-      }
+      if (state.activeSceneIndex < proj.scenes.length - 1) { state.activeSceneIndex++; state.selectedLayerId = null; saveState(); renderEditor(); }
     });
-
     els.btnDuplicateScene.addEventListener("click", () => {
       const proj = getActiveProject();
-      const copy = { ...getActiveScene(), id: uid("scn"), title: `${getActiveScene().title} (Copy)` };
+      const copy = JSON.parse(JSON.stringify(getActiveScene()));
+      copy.id = uid("scn");
+      copy.title = `${copy.title} (Copy)`;
+      copy.layers.forEach((l) => { l.id = uid("lyr"); });
       proj.scenes.splice(state.activeSceneIndex + 1, 0, copy);
-      state.activeSceneIndex += 1;
+      state.activeSceneIndex++;
       saveState();
       renderAll();
       showBanner("Scene duplicated.", "success");
     });
-
     els.btnDeleteScene.addEventListener("click", () => {
       const proj = getActiveProject();
       if (proj.scenes.length <= 1) return;
       proj.scenes.splice(state.activeSceneIndex, 1);
       state.activeSceneIndex = Math.max(0, state.activeSceneIndex - 1);
+      state.selectedLayerId = null;
       saveState();
       renderAll();
       showBanner("Scene deleted.", "success");
     });
 
-    els.backdropPicker.addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-backdrop]");
-      if (!btn) return;
-      const backdropId = btn.dataset.backdrop;
-      updateActiveSceneField({ backdropId });
-      renderBackdropPicker(backdropId);
+    // Layer Inspector controls
+    els.btnLayerBack.addEventListener("click", () => { const l = getSelectedLayer(); if (l) shiftLayerZ(l, -1); });
+    els.btnLayerFront.addEventListener("click", () => { const l = getSelectedLayer(); if (l) shiftLayerZ(l, 1); });
+    els.btnLayerFlip.addEventListener("click", () => {
+      const l = getSelectedLayer();
+      if (!l) return;
+      l.flipX = !l.flipX;
+      saveState();
+      renderEditorCanvas(0);
+    });
+    els.btnLayerDup.addEventListener("click", () => {
+      const l = getSelectedLayer();
+      if (!l) return;
+      const scene = getActiveScene();
+      const copy = { ...l, id: uid("lyr"), x: Math.min(0.92, l.x + 0.08), zIndex: (l.zIndex || 1) + 1 };
+      scene.layers.push(copy);
+      state.selectedLayerId = copy.id;
+      saveState();
+      renderLayerInspector();
+      renderLayersList();
+      renderEditorCanvas(0);
+    });
+    els.btnLayerRemove.addEventListener("click", () => {
+      const l = getSelectedLayer();
+      if (!l) return;
+      const scene = getActiveScene();
+      scene.layers = scene.layers.filter((x) => x.id !== l.id);
+      state.selectedLayerId = null;
+      saveState();
+      renderLayerInspector();
+      renderLayersList();
+      renderEditorCanvas(0);
+    });
+    els.inpLayerScale.addEventListener("input", () => {
+      const l = getSelectedLayer(); if (!l) return;
+      l.scale = Number(els.inpLayerScale.value);
+      els.lblLayerScale.textContent = `${Math.round(l.scale * 100)}%`;
+      renderEditorCanvas(0);
+    });
+    els.inpLayerScale.addEventListener("change", saveState);
+    els.inpLayerRot.addEventListener("input", () => {
+      const l = getSelectedLayer(); if (!l) return;
+      l.rotation = Number(els.inpLayerRot.value);
+      els.lblLayerRot.textContent = `${l.rotation}°`;
+      renderEditorCanvas(0);
+    });
+    els.inpLayerRot.addEventListener("change", saveState);
+    els.inpLayerOpacity.addEventListener("input", () => {
+      const l = getSelectedLayer(); if (!l) return;
+      l.opacity = Number(els.inpLayerOpacity.value);
+      els.lblLayerOpacity.textContent = `${Math.round(l.opacity * 100)}%`;
+      renderEditorCanvas(0);
+    });
+    els.inpLayerOpacity.addEventListener("change", saveState);
+    els.inpLayerMotion.addEventListener("change", () => {
+      const l = getSelectedLayer(); if (!l) return;
+      l.motion = els.inpLayerMotion.value;
+      saveState();
+      renderLayersList();
+    });
+    els.expressionChips.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-expr]");
+      const l = getSelectedLayer();
+      if (!btn || !l) return;
+      l.expression = btn.dataset.expr;
+      saveState();
+      renderLayerInspector();
+      renderLayersList();
+      renderEditorCanvas(0);
+    });
+    els.poseChips.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pose]");
+      const l = getSelectedLayer();
+      if (!btn || !l) return;
+      l.pose = btn.dataset.pose;
+      saveState();
+      renderLayerInspector();
+      renderLayersList();
+      renderEditorCanvas(0);
     });
 
-    els.sceneTitleInput.addEventListener("input", () => updateActiveSceneField({ title: els.sceneTitleInput.value }));
+    // Studio Dock actions
+    els.bgFilterChips.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-bg-filter]");
+      if (!btn) return;
+      state.bgFilter = btn.dataset.bgFilter;
+      renderEditorDock();
+    });
+    els.editorBgPicker.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pick-bg]");
+      if (!btn) return;
+      getActiveScene().backgroundId = btn.dataset.pickBg;
+      saveState();
+      renderEditorDock();
+      renderEditorCanvas(0);
+    });
+    els.quickBgUpload.addEventListener("change", (e) => {
+      if (e.target.files[0]) handleUploadBackground(e.target.files[0], "");
+      e.target.value = "";
+    });
+    els.btnOpenBgGen.addEventListener("click", () => { switchTab("library"); switchLibrarySubtab("bgs"); });
+    els.editorCharTray.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-add-char]");
+      if (btn) addLayerToActiveScene("character", btn.dataset.addChar);
+    });
+    els.btnGotoCharLib.addEventListener("click", () => { switchTab("library"); switchLibrarySubtab("chars"); });
+    els.propFilterChips.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-prop-filter]");
+      if (!btn) return;
+      state.propFilter = btn.dataset.propFilter;
+      renderEditorDock();
+    });
+    els.editorPropTray.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-add-prop]");
+      if (btn) addLayerToActiveScene("prop", btn.dataset.addProp);
+    });
+    els.btnGotoPropLib.addEventListener("click", () => { switchTab("library"); switchLibrarySubtab("props"); });
+
+    // Scene Settings
+    const syncSceneSetting = (key, val) => {
+      getActiveScene()[key] = val;
+      saveState();
+      renderEditorCanvas(0);
+      els.statRuntime.textContent = `${totalRuntime(getActiveProject())}s`;
+    };
+    els.sceneTitleInput.addEventListener("input", () => {
+      syncSceneSetting("title", els.sceneTitleInput.value);
+      const pill = els.editorSceneStrip.querySelector(`[data-scene-idx="${state.activeSceneIndex}"] .scene-pill-title`);
+      if (pill) pill.textContent = els.sceneTitleInput.value || `Scene ${state.activeSceneIndex + 1}`;
+    });
     els.sceneDurationInput.addEventListener("input", () => {
-      const d = Math.max(1, Math.min(60, Number(els.sceneDurationInput.value) || 4));
-      updateActiveSceneField({ duration: d });
+      syncSceneSetting("duration", Math.max(1, Math.min(60, Number(els.sceneDurationInput.value) || 4)));
     });
-    els.sceneCharacterSelect.addEventListener("change", () =>
-      updateActiveSceneField({ characterId: els.sceneCharacterSelect.value })
-    );
-    els.sceneMoodSelect.addEventListener("change", () =>
-      updateActiveSceneField({ mood: els.sceneMoodSelect.value })
-    );
-    els.sceneEffectSelect.addEventListener("change", () =>
-      updateActiveSceneField({ effect: els.sceneEffectSelect.value })
-    );
-    els.sceneTransitionSelect.addEventListener("change", () =>
-      updateActiveSceneField({ transition: els.sceneTransitionSelect.value })
-    );
-    els.sceneCaptionInput.addEventListener("input", () =>
-      updateActiveSceneField({ caption: els.sceneCaptionInput.value })
-    );
+    els.sceneCameraSelect.addEventListener("change", () => syncSceneSetting("camera", els.sceneCameraSelect.value));
+    els.sceneMoodSelect.addEventListener("change", () => syncSceneSetting("mood", els.sceneMoodSelect.value));
+    els.sceneEffectSelect.addEventListener("change", () => syncSceneSetting("effect", els.sceneEffectSelect.value));
+    els.sceneTransitionSelect.addEventListener("change", () => syncSceneSetting("transition", els.sceneTransitionSelect.value));
+    els.sceneCaptionInput.addEventListener("input", () => syncSceneSetting("caption", els.sceneCaptionInput.value));
 
-    // Characters
-    els.createCharacterForm.addEventListener("submit", handleCreateCharacter);
-    els.charactersGrid.addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-action]");
-      if (!btn) return;
-      const id = btn.dataset.id;
-      const action = btn.dataset.action;
-
-      if (action === "cast-char") {
-        const char = getCharacterById(id);
-        updateActiveSceneField({ characterId: id });
-        switchTab("editor");
-        showBanner(`Cast "${char ? char.name : "character"}" in Scene ${state.activeSceneIndex + 1}.`, "success");
-      } else if (action === "delete-char") {
-        state.characters = state.characters.filter((c) => c.id !== id);
-        state.projects.forEach((p) =>
-          p.scenes.forEach((s) => {
-            if (s.characterId === id) s.characterId = "";
-          })
-        );
+    els.layersList.addEventListener("click", (e) => {
+      const del = e.target.closest("[data-del-layer]");
+      if (del) {
+        const scene = getActiveScene();
+        scene.layers = scene.layers.filter((x) => x.id !== del.dataset.delLayer);
+        if (state.selectedLayerId === del.dataset.delLayer) state.selectedLayerId = null;
         saveState();
-        renderAll();
-        showBanner("Character removed.", "success");
+        renderLayerInspector();
+        renderLayersList();
+        renderEditorCanvas(0);
+        return;
+      }
+      const row = e.target.closest("[data-select-layer]");
+      if (row) {
+        state.selectedLayerId = row.dataset.selectLayer;
+        renderLayerInspector();
+        renderLayersList();
+        renderEditorCanvas(0);
       }
     });
 
-    // Storyboard
-    els.storyboardGrid.addEventListener("click", (e) => {
-      const card = e.target.closest(".sb-card[data-edit-scene]");
-      if (!card) return;
-      state.activeSceneIndex = Number(card.dataset.editScene);
+    // Library Character Builder
+    [
+      els.charOutfitInput, els.charSkinInput, els.charPrimaryInput,
+      els.charSecondaryInput, els.charGlassesInput, els.charBindiInput, els.charMustacheInput
+    ].forEach((el) => el.addEventListener("input", updateBuilderPreview));
+
+    els.btnDownloadCharPng.addEventListener("click", async () => {
+      const blob = await CA.renderCharacterToPngBlob(readBuilderDna(), { expression: "neutral", pose: "idle" });
+      const name = (els.charNameInput.value.trim() || "indian-cartoon-character").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      MS.downloadBlob(blob, `${name}.png`);
+      showBanner("Downloaded transparent character PNG.", "success");
+    });
+
+    els.createCharacterForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = els.charNameInput.value.trim();
+      if (!name) return;
+      state.characters.unshift({
+        id: uid("char"),
+        name,
+        role: els.charRoleInput.value,
+        kind: "rig",
+        notes: els.charNotesInput.value.trim(),
+        builtIn: false,
+        dna: readBuilderDna()
+      });
       saveState();
+      els.charNameInput.value = "";
+      els.charNotesInput.value = "";
+      renderLibrary();
+      renderEditorDock();
+      renderProjects();
+      showBanner(`Saved consistent character "${name}".`, "success");
+    });
+
+    els.uploadCharFile.addEventListener("change", (e) => {
+      handleUploadCharacterPng(e.target.files[0], els.uploadCharName.value.trim(), els.uploadCharCutout.checked);
+      e.target.value = "";
+      els.uploadCharName.value = "";
+    });
+
+    els.charactersGrid.addEventListener("click", async (e) => {
+      const cast = e.target.closest("[data-lib-cast]");
+      if (cast) {
+        addLayerToActiveScene("character", cast.dataset.libCast);
+        switchTab("editor");
+        return;
+      }
+      const dl = e.target.closest("[data-lib-dl]");
+      if (dl) {
+        const ch = state.characters.find((c) => c.id === dl.dataset.libDl);
+        if (ch && ch.dna) {
+          const blob = await CA.renderCharacterToPngBlob(ch.dna);
+          MS.downloadBlob(blob, `${ch.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`);
+        }
+        return;
+      }
+      const del = e.target.closest("[data-lib-del-char]");
+      if (del) {
+        const id = del.dataset.libDelChar;
+        state.characters = state.characters.filter((c) => c.id !== id);
+        state.projects.forEach((p) => p.scenes.forEach((s) => { s.layers = (s.layers || []).filter((l) => !(l.kind === "character" && l.refId === id)); }));
+        saveState();
+        renderAll();
+        showBanner("Character removed from library.", "success");
+      }
+    });
+
+    // Library Props & Backgrounds
+    els.uploadPropFile.addEventListener("change", (e) => {
+      handleUploadProp(e.target.files[0], els.uploadPropName.value.trim(), els.uploadPropCat.value, els.uploadPropCutout.checked);
+      e.target.value = "";
+      els.uploadPropName.value = "";
+    });
+    els.libraryPropsGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-lib-add-prop]");
+      if (!btn) return;
+      addLayerToActiveScene("prop", btn.dataset.libAddProp);
       switchTab("editor");
     });
 
-    els.btnPlayStoryboard.addEventListener("click", openPreviewModal);
-    els.btnClosePreview.addEventListener("click", closePreviewModal);
-    els.previewModal.addEventListener("click", (e) => {
-      if (e.target === els.previewModal) closePreviewModal();
-    });
-    els.btnRestartPreview.addEventListener("click", () => {
-      previewElapsed = 0;
-      previewCurrentSceneIdx = -1;
-      if (els.audioElement.src) els.audioElement.currentTime = 0;
-      updatePreviewFrame();
-      startPreviewPlayback();
-    });
-    els.btnTogglePreviewPlay.addEventListener("click", () => {
-      if (previewPlaying) {
-        pausePreviewPlayback();
-      } else {
-        const total = Math.max(1, totalRuntime(getActiveProject()));
-        if (previewElapsed >= total) {
-          previewElapsed = 0;
-          previewCurrentSceneIdx = -1;
-          if (els.audioElement.src) els.audioElement.currentTime = 0;
-        }
-        startPreviewPlayback();
+    els.genBgForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const type = els.genBgType.value;
+      const tod = els.genBgTime.value;
+      const weather = els.genBgWeather.value;
+      const name = (els.genBgName.value.trim() || `${type} (${tod})`).slice(0, 48);
+      try {
+        const blob = await CA.generateCartoonBackgroundBlob({ type, timeOfDay: tod, weather });
+        const mediaId = uid("bg");
+        await MS.saveImage(mediaId, blob, { name, kind: "background", mimeType: "image/png" });
+        const url = URL.createObjectURL(blob);
+        customUrlMap.set(mediaId, url);
+        R.registerImageBlobUrl(mediaId, url);
+        state.customBackgrounds.unshift({ id: mediaId, name, category: "Custom", mediaId });
+        getActiveScene().backgroundId = mediaId;
+        state.bgFilter = "Custom";
+        saveState();
+        els.genBgName.value = "";
+        renderLibrary();
+        renderEditorDock();
+        renderEditorCanvas(0);
+        showBanner(`Generated & saved "${name}"!`, "success");
+      } catch (err) {
+        showBanner(`Background generator error: ${err.message || err}`, "error");
       }
     });
+
+    els.uploadBgFile.addEventListener("change", (e) => {
+      handleUploadBackground(e.target.files[0], els.uploadBgName.value.trim());
+      e.target.value = "";
+      els.uploadBgName.value = "";
+    });
+
+    els.libraryBgsGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-lib-use-bg]");
+      if (!btn) return;
+      getActiveScene().backgroundId = btn.dataset.libUseBg;
+      saveState();
+      switchTab("editor");
+      showBanner("Applied background to active scene.", "success");
+    });
+
+    // Storyboard, Preview & Export
+    els.storyboardGrid.addEventListener("click", (e) => {
+      const card = e.target.closest("[data-sb-edit]");
+      if (!card) return;
+      state.activeSceneIndex = Number(card.dataset.sbEdit);
+      state.selectedLayerId = null;
+      saveState();
+      switchTab("editor");
+    });
+    els.btnPlayStoryboard.addEventListener("click", startPreviewModal);
+    els.btnClosePreview.addEventListener("click", () => { pausePreview(); els.previewModal.hidden = true; });
+    els.btnRestartPreview.addEventListener("click", () => {
+      previewPausedAt = 0;
+      if (els.audioElement.src) els.audioElement.currentTime = 0;
+      resumePreview();
+    });
+    els.btnTogglePreviewPlay.addEventListener("click", () => (previewPlaying ? pausePreview() : resumePreview()));
+    els.btnExportVideo.addEventListener("click", runVideoExport);
+    els.btnCancelExport.addEventListener("click", () => EX.cancelExport());
+    els.btnCloseExport.addEventListener("click", () => { EX.cancelExport(); els.exportModal.hidden = true; });
   }
 
   function init() {
     renderAll();
     bindEvents();
-    switchTab(state.activeTab || "projects");
+    bindCanvasDrag();
+    switchTab(state.activeTab || "editor");
     hydrateActiveAudio();
+    hydrateCustomMedia();
   }
 
   init();

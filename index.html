@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Horror Animation Studio</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2316181f'/%3E%3Cpath d='M12 4c4 0 6.5 2.7 6.5 6.4 0 2.4-1 4-2.4 5.1v2a1.2 1.2 0 0 1-1.2 1.2H9.1a1.2 1.2 0 0 1-1.2-1.2v-2C6.5 14.4 5.5 12.8 5.5 10.4 5.5 6.7 8 4 12 4z' fill='none' stroke='%23e85c62' stroke-width='1.8'/%3E%3Ccircle cx='9.5' cy='10.8' r='1.3' fill='%23e85c62'/%3E%3Ccircle cx='14.5' cy='10.8' r='1.3' fill='%23e85c62'/%3E%3C/svg%3E" />
-  <meta name="description" content="Mobile-friendly Horror Animation Studio dashboard with project creation, local MP3/WAV audio upload, scene editor, character library, and storyboard preview." />
+  <meta name="description" content="Mobile-friendly 2D Indian cartoon Horror Animation Studio with custom backgrounds, transparent PNG characters, props, drag-and-drop scene builder, expressions, camera movement, audio upload, and video export." />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -23,7 +23,7 @@
         </span>
         <div class="brand-text">
           <h1 class="brand-title">Horror Animation Studio</h1>
-          <p class="brand-subtitle" id="active-project-label">Untitled Project</p>
+          <p class="brand-subtitle" id="active-project-label">2D Storytelling Studio</p>
         </div>
       </div>
 
@@ -53,16 +53,18 @@
       <button type="button" class="nav-tab" data-tab="editor" id="tab-editor">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2" y="4" width="20" height="16" rx="2" />
-          <path d="M8 4v16M16 4v16M2 12h20" />
+          <circle cx="8" cy="11" r="2" />
+          <path d="M21 15l-5-5-6 6" />
         </svg>
-        <span>Scene Editor</span>
+        <span>Scene Studio</span>
       </button>
-      <button type="button" class="nav-tab" data-tab="characters" id="tab-characters">
+      <button type="button" class="nav-tab" data-tab="library" id="tab-library">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M5 20a7 7 0 0 1 14 0" />
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M3 19a6 6 0 0 1 12 0" />
+          <path d="M16 11h5M18.5 8.5v5" />
         </svg>
-        <span>Characters</span>
+        <span>Library</span>
       </button>
       <button type="button" class="nav-tab" data-tab="storyboard" id="tab-storyboard">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -71,13 +73,12 @@
           <rect x="3" y="13" width="8" height="7" rx="1.5" />
           <rect x="13" y="13" width="8" height="7" rx="1.5" />
         </svg>
-        <span>Storyboard</span>
+        <span>Storyboard &amp; Export</span>
       </button>
     </nav>
 
     <!-- Main Workspace -->
     <main class="main-content">
-      <!-- Status / Toast Banner -->
       <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden></div>
 
       <!-- 1. PROJECTS / DASHBOARD PANEL -->
@@ -85,11 +86,11 @@
         <div class="section-header">
           <div>
             <h2 id="heading-projects">Studio Dashboard</h2>
-            <p class="section-desc">Create a horror short project, track your scenes, and jump straight into editing.</p>
+            <p class="section-desc">Build 2D Indian cartoon horror storytelling scenes with custom backgrounds, characters, props, audio, and video export.</p>
           </div>
         </div>
 
-        <div class="stats-row" id="studio-stats">
+        <div class="stats-row">
           <div class="stat-item">
             <span class="stat-value" id="stat-projects">0</span>
             <span class="stat-label">Projects</span>
@@ -109,47 +110,45 @@
         </div>
 
         <div class="two-col-grid">
-          <!-- Create Project Card -->
           <div class="card">
             <h3 class="card-title">Create New Project</h3>
             <form id="create-project-form" class="form-stack">
               <div class="field">
                 <label for="project-title-input">Project Title</label>
-                <input type="text" id="project-title-input" maxlength="80" placeholder="e.g., Ward 4 Midnight" required />
+                <input type="text" id="project-title-input" maxlength="80" placeholder="e.g., Purani Haveli Ki Aawaz" required />
               </div>
 
               <div class="field-row">
                 <div class="field">
-                  <label for="project-genre-input">Subgenre</label>
+                  <label for="project-genre-input">Style / Genre</label>
                   <select id="project-genre-input">
+                    <option value="Indian Cartoon Horror">Indian Cartoon Horror</option>
+                    <option value="Village Mystery">Village Mystery</option>
                     <option value="Supernatural">Supernatural</option>
-                    <option value="Psychological">Psychological</option>
-                    <option value="Gothic">Gothic</option>
-                    <option value="Found Footage">Found Footage</option>
-                    <option value="Folk Horror">Folk Horror</option>
+                    <option value="Ghost Story">Ghost Story</option>
+                    <option value="Urban Legend">Urban Legend</option>
                   </select>
                 </div>
                 <div class="field">
                   <label for="project-aspect-input">Frame Ratio</label>
                   <select id="project-aspect-input">
-                    <option value="16:9">16:9 Landscape</option>
-                    <option value="9:16">9:16 Vertical (Reels/Shorts)</option>
+                    <option value="16:9">16:9 YouTube / Landscape</option>
+                    <option value="9:16">9:16 Reels / Shorts</option>
                   </select>
                 </div>
               </div>
 
               <div class="field">
                 <label for="project-notes-input">Story Hook (Optional)</label>
-                <textarea id="project-notes-input" rows="2" maxlength="240" placeholder="One-line premise for this animation..."></textarea>
+                <textarea id="project-notes-input" rows="2" maxlength="240" placeholder="One-line premise for this animated story..."></textarea>
               </div>
 
               <button type="submit" class="btn btn-primary btn-block" id="btn-create-project">
-                Create &amp; Open Project
+                Create &amp; Open Scene Studio
               </button>
             </form>
           </div>
 
-          <!-- Project List -->
           <div class="card">
             <div class="card-header-inline">
               <h3 class="card-title">Your Projects</h3>
@@ -160,12 +159,12 @@
         </div>
       </section>
 
-      <!-- 2. AUDIO UPLOAD INTERFACE PANEL -->
+      <!-- 2. AUDIO UPLOAD PANEL -->
       <section id="panel-audio" class="panel" aria-labelledby="heading-audio">
         <div class="section-header">
           <div>
             <h2 id="heading-audio">Audio Track</h2>
-            <p class="section-desc">Select an MP3 or WAV file directly from your phone storage, or paste a direct audio URL.</p>
+            <p class="section-desc">Select an MP3 or WAV file directly from your phone storage, or paste a direct audio URL. Baked into exported video.</p>
           </div>
         </div>
 
@@ -180,7 +179,6 @@
               </button>
             </div>
 
-            <!-- File Upload Mode -->
             <div id="audio-file-pane" class="audio-pane">
               <label for="audio-file-input" class="upload-dropzone" id="audio-dropzone">
                 <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -190,33 +188,22 @@
                 </svg>
                 <span class="dropzone-title">Choose MP3 or WAV from Device</span>
                 <span class="dropzone-hint">Opens Android / desktop file picker • Saved locally in browser</span>
-                <input
-                  type="file"
-                  id="audio-file-input"
-                  class="sr-only"
-                  accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav"
-                />
+                <input type="file" id="audio-file-input" class="sr-only" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" />
               </label>
 
               <div class="inline-actions">
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-generate-demo-audio">
                   Generate Demo Drone (WAV)
                 </button>
-                <span class="meta-text">Optional local test audio (no upload needed)</span>
+                <span class="meta-text">Optional local test audio</span>
               </div>
             </div>
 
-            <!-- URL Mode -->
             <div id="audio-url-pane" class="audio-pane" hidden>
               <form id="audio-url-form" class="form-stack" novalidate>
                 <div class="field">
                   <label for="audio-url-input">Direct Audio URL (MP3 / WAV)</label>
-                  <input
-                    type="url"
-                    id="audio-url-input"
-                    placeholder="https://example.com/horror-ambience.mp3"
-                    inputmode="url"
-                  />
+                  <input type="url" id="audio-url-input" placeholder="https://example.com/horror-ambience.mp3" inputmode="url" />
                 </div>
                 <p class="hint-text">Must be a direct link to an audio file (`.mp3` or `.wav`) that allows browser playback.</p>
                 <button type="submit" class="btn btn-primary btn-block" id="btn-load-audio-url">
@@ -228,18 +215,15 @@
             <div id="audio-feedback" class="feedback-msg" role="alert" hidden></div>
           </div>
 
-          <!-- Active Track Preview -->
           <div class="card">
             <div class="card-header-inline">
               <h3 class="card-title">Loaded Track</h3>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-audio" hidden>
-                Remove
-              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-audio" hidden>Remove</button>
             </div>
 
             <div id="audio-empty-state" class="empty-inline">
               <p>No audio loaded for <strong id="audio-project-name">this project</strong> yet.</p>
-              <p class="meta-text">Upload an MP3/WAV file or paste a URL to preview waveform and sync with your storyboard.</p>
+              <p class="meta-text">Upload an MP3/WAV file or paste a URL to preview waveform and include in video export.</p>
             </div>
 
             <div id="audio-player-area" class="audio-player-area" hidden>
@@ -252,7 +236,6 @@
               </div>
 
               <canvas id="audio-waveform" class="waveform-canvas" width="600" height="84" aria-label="Audio waveform preview"></canvas>
-
               <audio id="studio-audio-element" class="native-audio" controls preload="metadata"></audio>
 
               <div class="audio-controls-grid">
@@ -262,7 +245,7 @@
                 </label>
                 <label class="checkbox-inline">
                   <input type="checkbox" id="audio-loop-toggle" checked />
-                  <span>Loop during storyboard preview</span>
+                  <span>Loop during preview &amp; export</span>
                 </label>
               </div>
             </div>
@@ -270,190 +253,449 @@
         </div>
       </section>
 
-      <!-- 3. SCENE EDITOR PANEL -->
+      <!-- 3. INTERACTIVE 2D SCENE STUDIO -->
       <section id="panel-editor" class="panel" aria-labelledby="heading-editor">
         <div class="section-header">
           <div>
-            <h2 id="heading-editor">Scene Editor</h2>
-            <p class="section-desc">Compose each shot with backdrops, characters, atmosphere effects, and captions.</p>
+            <h2 id="heading-editor">Scene Studio</h2>
+            <p class="section-desc">Drag characters &amp; props with your finger or mouse, resize from the corner handle, and animate camera &amp; expressions.</p>
           </div>
           <div class="header-btn-group">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-add-scene">+ Add Scene</button>
           </div>
         </div>
 
-        <!-- Horizontal Scene Strip -->
         <div class="scene-strip" id="editor-scene-strip" role="list" aria-label="Scenes list"></div>
 
-        <div class="editor-grid">
-          <!-- Preview Stage -->
+        <div class="studio-layout">
+          <!-- Stage Column -->
           <div class="card stage-card">
             <div class="stage-wrapper">
-              <div class="stage" id="scene-stage" data-aspect="16:9">
-                <img id="stage-backdrop" class="stage-backdrop" src="assets/asylum_corridor.jpg" alt="Active scene backdrop" />
-                <div class="stage-mood-layer" id="stage-mood-layer"></div>
-                <div class="stage-fog-layer" id="stage-fog-layer"></div>
-                <div class="stage-vignette"></div>
-                <div class="stage-character-slot" id="stage-character-slot" hidden></div>
-                <div class="stage-caption" id="stage-caption"></div>
-                <div class="stage-hud">
-                  <span id="stage-scene-tag">Scene 1</span>
-                  <span id="stage-duration-tag">4s</span>
-                </div>
+              <div class="canvas-stage-box" id="editor-stage-box" data-aspect="16:9">
+                <canvas id="editor-canvas" width="960" height="540" aria-label="Interactive 2D cartoon scene canvas"></canvas>
               </div>
             </div>
 
-            <div class="stage-actions">
+            <div class="stage-toolbar">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-stage-play">Play Scene</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-prev-scene">Prev</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-next-scene">Next</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-duplicate-scene">Duplicate</button>
               <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-delete-scene">Delete</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-next-scene">Next</button>
             </div>
+
+            <!-- Selected Layer Inspector -->
+            <div id="layer-inspector" class="layer-inspector" hidden>
+              <div class="inspector-head">
+                <strong id="inspector-name">Selected Layer</strong>
+                <div class="inspector-quick-btns">
+                  <button type="button" class="btn btn-secondary btn-xs" id="btn-layer-back" title="Send backward">Layer ▼</button>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btn-layer-front" title="Bring forward">Layer ▲</button>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btn-layer-flip">Flip</button>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btn-layer-dup">Copy</button>
+                  <button type="button" class="btn btn-danger-ghost btn-xs" id="btn-layer-remove">Remove</button>
+                </div>
+              </div>
+
+              <div class="inspector-sliders">
+                <label class="field-inline">
+                  <span>Size <strong id="lbl-layer-scale">100%</strong></span>
+                  <input type="range" id="inp-layer-scale" min="0.25" max="2.6" step="0.05" value="1" />
+                </label>
+                <label class="field-inline">
+                  <span>Rotate <strong id="lbl-layer-rot">0°</strong></span>
+                  <input type="range" id="inp-layer-rot" min="-45" max="45" step="1" value="0" />
+                </label>
+                <label class="field-inline">
+                  <span>Opacity <strong id="lbl-layer-opacity">100%</strong></span>
+                  <input type="range" id="inp-layer-opacity" min="0.15" max="1" step="0.05" value="1" />
+                </label>
+                <div class="field">
+                  <label for="inp-layer-motion">Layer Motion</label>
+                  <select id="inp-layer-motion">
+                    <option value="none">Still</option>
+                    <option value="bob">Gentle Bob</option>
+                    <option value="walkAcross">Walk Across</option>
+                    <option value="sway">Sway</option>
+                    <option value="shake">Tremor / Shiver</option>
+                    <option value="fadeIn">Fade In</option>
+                    <option value="slideInLeft">Slide From Left</option>
+                    <option value="slideInRight">Slide From Right</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="inspector-char-controls" hidden>
+                <div class="pill-group">
+                  <span class="pill-label">Expression</span>
+                  <div class="chip-row" id="expression-chips"></div>
+                </div>
+                <div class="pill-group">
+                  <span class="pill-label">Pose</span>
+                  <div class="chip-row" id="pose-chips"></div>
+                </div>
+              </div>
+            </div>
+            <p class="hint-text" id="stage-empty-hint">Tip: Tap any character or prop on the canvas to drag, resize, change expressions, or layer order.</p>
           </div>
 
-          <!-- Scene Properties Form -->
-          <div class="card">
-            <h3 class="card-title">Scene Settings</h3>
-            <form id="scene-editor-form" class="form-stack">
-              <div class="field-row">
-                <div class="field">
-                  <label for="scene-title-input">Scene Title</label>
-                  <input type="text" id="scene-title-input" maxlength="60" placeholder="e.g., Flickering Hallway" />
-                </div>
-                <div class="field field-narrow">
-                  <label for="scene-duration-input">Duration (sec)</label>
-                  <input type="number" id="scene-duration-input" min="1" max="60" step="1" value="4" />
-                </div>
-              </div>
+          <!-- Studio Dock Column -->
+          <div class="card dock-card">
+            <div class="dock-tabs" role="tablist" aria-label="Scene editor tools">
+              <button type="button" class="dock-tab is-active" data-dock="bg">BG</button>
+              <button type="button" class="dock-tab" data-dock="chars">Cast</button>
+              <button type="button" class="dock-tab" data-dock="props">Props</button>
+              <button type="button" class="dock-tab" data-dock="scene">Camera</button>
+              <button type="button" class="dock-tab" data-dock="layers">Layers</button>
+            </div>
 
-              <div class="field">
-                <label>Backdrop</label>
-                <div class="backdrop-picker" id="backdrop-picker"></div>
+            <!-- Dock: Backgrounds -->
+            <div class="dock-pane is-active" id="dock-bg">
+              <div class="chip-row" id="bg-filter-chips"></div>
+              <div class="backdrop-picker" id="editor-bg-picker"></div>
+              <div class="inline-actions">
+                <label class="btn btn-secondary btn-sm file-btn">
+                  Upload BG Image
+                  <input type="file" id="quick-bg-upload" class="sr-only" accept="image/*" />
+                </label>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-open-bg-gen">Generate 2D BG</button>
               </div>
+            </div>
 
-              <div class="field-row">
-                <div class="field">
-                  <label for="scene-character-select">Character</label>
-                  <select id="scene-character-select"></select>
-                </div>
-                <div class="field">
-                  <label for="scene-mood-select">Lighting Mood</label>
-                  <select id="scene-mood-select">
-                    <option value="neutral">Neutral Dark</option>
-                    <option value="crimson">Crimson Dread</option>
-                    <option value="cold">Cold Moonlight</option>
-                    <option value="sickly">Sickly Fog</option>
-                    <option value="sepia">Aged Film</option>
-                  </select>
-                </div>
+            <!-- Dock: Characters -->
+            <div class="dock-pane" id="dock-chars" hidden>
+              <p class="hint-text">Tap a character to place them into this scene.</p>
+              <div class="asset-mini-grid" id="editor-char-tray"></div>
+              <div class="inline-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-goto-char-lib">+ Create / Upload PNG Character</button>
               </div>
+            </div>
 
-              <div class="field-row">
-                <div class="field">
-                  <label for="scene-effect-select">Animation Effect</label>
-                  <select id="scene-effect-select">
-                    <option value="none">Still Frame</option>
-                    <option value="fog">Drifting Fog</option>
-                    <option value="flicker">Light Flicker</option>
-                    <option value="zoom">Slow Creep Zoom</option>
-                    <option value="shake">Camera Tremor</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="scene-transition-select">Transition</label>
-                  <select id="scene-transition-select">
-                    <option value="fade">Crossfade</option>
-                    <option value="cut">Hard Cut</option>
-                    <option value="dip">Dip to Black</option>
-                  </select>
-                </div>
+            <!-- Dock: Props -->
+            <div class="dock-pane" id="dock-props" hidden>
+              <div class="chip-row" id="prop-filter-chips"></div>
+              <div class="asset-mini-grid" id="editor-prop-tray"></div>
+              <div class="inline-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-goto-prop-lib">+ Upload Custom Prop</button>
               </div>
+            </div>
 
-              <div class="field">
-                <label for="scene-caption-input">Subtitle / Narration Text</label>
-                <textarea id="scene-caption-input" rows="2" maxlength="160" placeholder="Caption shown at the bottom of the frame..."></textarea>
+            <!-- Dock: Scene & Camera -->
+            <div class="dock-pane" id="dock-scene" hidden>
+              <div class="form-stack">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="scene-title-input">Scene Title</label>
+                    <input type="text" id="scene-title-input" maxlength="60" placeholder="e.g., Knock at the Door" />
+                  </div>
+                  <div class="field field-narrow">
+                    <label for="scene-duration-input">Duration (s)</label>
+                    <input type="number" id="scene-duration-input" min="1" max="60" step="1" value="4" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="scene-camera-select">Camera Movement</label>
+                    <select id="scene-camera-select">
+                      <option value="static">Static Shot</option>
+                      <option value="zoomIn">Slow Zoom In</option>
+                      <option value="zoomOut">Slow Zoom Out</option>
+                      <option value="panLeft">Pan Left</option>
+                      <option value="panRight">Pan Right</option>
+                      <option value="dramaticPush">Dramatic Push</option>
+                      <option value="shake">Handheld Shake</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="scene-mood-select">Lighting Mood</label>
+                    <select id="scene-mood-select">
+                      <option value="neutral">Original Art</option>
+                      <option value="nightBlue">Night Blue</option>
+                      <option value="warmLamp">Warm Lamp</option>
+                      <option value="crimson">Crimson Dread</option>
+                      <option value="storm">Storm Dark</option>
+                      <option value="sepia">Aged Story</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="scene-effect-select">Scene Atmosphere</label>
+                    <select id="scene-effect-select">
+                      <option value="none">Clear</option>
+                      <option value="fog">Drifting Fog</option>
+                      <option value="rain">Monsoon Rain</option>
+                      <option value="flicker">Light Flicker</option>
+                      <option value="lightning">Lightning Flash</option>
+                      <option value="dust">Floating Dust</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="scene-transition-select">Transition</label>
+                    <select id="scene-transition-select">
+                      <option value="fade">Crossfade</option>
+                      <option value="dip">Dip to Black</option>
+                      <option value="cut">Hard Cut</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="scene-caption-input">Subtitle / Narration Text</label>
+                  <textarea id="scene-caption-input" rows="2" maxlength="160" placeholder="Story dialogue or narration caption..."></textarea>
+                </div>
               </div>
-            </form>
+            </div>
+
+            <!-- Dock: Layers Stack -->
+            <div class="dock-pane" id="dock-layers" hidden>
+              <p class="hint-text">Top items appear in front. Tap to select on stage.</p>
+              <div id="layers-list" class="layers-list"></div>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- 4. CHARACTER LIBRARY PANEL -->
-      <section id="panel-characters" class="panel" aria-labelledby="heading-characters">
+      <!-- 4. REUSABLE ASSET LIBRARY (CHARACTERS, PROPS, BACKGROUNDS) -->
+      <section id="panel-library" class="panel" aria-labelledby="heading-library">
         <div class="section-header">
           <div>
-            <h2 id="heading-characters">Character Library</h2>
-            <p class="section-desc">Manage recurring entities and cast them directly into any scene.</p>
+            <h2 id="heading-library">Asset Library</h2>
+            <p class="section-desc">Create consistent 2D Indian cartoon characters, upload transparent PNGs, add props, or generate custom backgrounds.</p>
           </div>
         </div>
 
-        <div class="two-col-grid characters-layout">
-          <div class="card">
-            <h3 class="card-title">Add Character</h3>
-            <form id="create-character-form" class="form-stack">
-              <div class="field">
-                <label for="char-name-input">Name</label>
-                <input type="text" id="char-name-input" maxlength="50" placeholder="e.g., The Corridor Nurse" required />
-              </div>
+        <div class="segmented segmented-3" role="tablist" aria-label="Library sections">
+          <button type="button" class="segmented-btn is-active" data-lib="chars" id="lib-tab-chars">Characters</button>
+          <button type="button" class="segmented-btn" data-lib="props" id="lib-tab-props">Props</button>
+          <button type="button" class="segmented-btn" data-lib="bgs" id="lib-tab-bgs">Backgrounds</button>
+        </div>
 
-              <div class="field-row">
-                <div class="field">
-                  <label for="char-role-input">Role</label>
-                  <select id="char-role-input">
-                    <option value="Entity">Entity</option>
-                    <option value="Protagonist">Protagonist</option>
-                    <option value="Witness">Witness</option>
-                    <option value="Apparition">Apparition</option>
-                    <option value="Narrator">Narrator</option>
-                  </select>
+        <!-- Library: Characters -->
+        <div id="lib-pane-chars" class="lib-pane">
+          <div class="two-col-grid">
+            <div class="card">
+              <h3 class="card-title">Create Consistent Cartoon Character</h3>
+              <div class="char-builder-preview">
+                <img id="builder-char-preview" alt="Character preview" />
+              </div>
+              <form id="create-character-form" class="form-stack">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="char-name-input">Name</label>
+                    <input type="text" id="char-name-input" maxlength="50" placeholder="e.g., Meera Didi" required />
+                  </div>
+                  <div class="field">
+                    <label for="char-role-input">Role</label>
+                    <select id="char-role-input">
+                      <option value="Protagonist">Protagonist</option>
+                      <option value="Storyteller">Storyteller</option>
+                      <option value="Witness">Witness</option>
+                      <option value="Elder">Elder</option>
+                      <option value="Entity">Entity</option>
+                    </select>
+                  </div>
                 </div>
-                <div class="field">
-                  <label for="char-silhouette-input">Silhouette Style</label>
-                  <select id="char-silhouette-input">
-                    <option value="watcher">Tall Watcher</option>
-                    <option value="cloaked">Cloaked Figure</option>
-                    <option value="hollow">Hollow Mask</option>
-                    <option value="lantern">Lantern Keeper</option>
-                  </select>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="char-outfit-input">Outfit Style</label>
+                    <select id="char-outfit-input">
+                      <option value="kurti">Kurti &amp; Dupatta</option>
+                      <option value="kurta">Kurta Pajama</option>
+                      <option value="saree">Traditional Saree</option>
+                      <option value="boy">Kid Striped Tee</option>
+                      <option value="hooded">Hooded Shadow</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="char-skin-input">Skin Tone</label>
+                    <input type="color" id="char-skin-input" value="#c98b5b" class="color-inp" />
+                  </div>
                 </div>
-              </div>
 
-              <div class="field">
-                <label for="char-notes-input">Traits / Voice Note</label>
-                <textarea id="char-notes-input" rows="2" maxlength="160" placeholder="Whispers through static, moves only when lights flicker..."></textarea>
-              </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="char-primary-input">Main Color</label>
+                    <input type="color" id="char-primary-input" value="#3c5e8a" class="color-inp" />
+                  </div>
+                  <div class="field">
+                    <label for="char-secondary-input">Accent / Border</label>
+                    <input type="color" id="char-secondary-input" value="#d9a23b" class="color-inp" />
+                  </div>
+                </div>
 
-              <button type="submit" class="btn btn-primary btn-block" id="btn-create-character">
-                Add to Library
-              </button>
-            </form>
-          </div>
+                <div class="toggle-row">
+                  <label class="checkbox-inline"><input type="checkbox" id="char-glasses-input" /><span>Glasses</span></label>
+                  <label class="checkbox-inline"><input type="checkbox" id="char-bindi-input" /><span>Bindi</span></label>
+                  <label class="checkbox-inline"><input type="checkbox" id="char-mustache-input" /><span>Mustache</span></label>
+                </div>
 
-          <div class="card">
-            <div class="card-header-inline">
-              <h3 class="card-title">Cast Roster</h3>
-              <span class="meta-text" id="characters-count-label">4 characters</span>
+                <div class="field">
+                  <label for="char-notes-input">Character Notes</label>
+                  <textarea id="char-notes-input" rows="2" maxlength="140" placeholder="Personality, voice style, or outfit notes..."></textarea>
+                </div>
+
+                <div class="inline-actions">
+                  <button type="submit" class="btn btn-primary">Save to Library</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-download-char-png">Download PNG</button>
+                </div>
+              </form>
+
+              <hr class="divider" />
+              <h3 class="card-title">Upload Transparent PNG Character</h3>
+              <form id="upload-char-form" class="form-stack">
+                <div class="field">
+                  <label for="upload-char-name">Character Name</label>
+                  <input type="text" id="upload-char-name" maxlength="50" placeholder="e.g., Ghost Girl PNG" />
+                </div>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="upload-char-cutout" />
+                  <span>Auto-remove solid corner background (for non-transparent images)</span>
+                </label>
+                <label class="btn btn-secondary btn-block file-btn">
+                  Choose PNG / WebP / Image from Device
+                  <input type="file" id="upload-char-file" class="sr-only" accept="image/png,image/webp,image/*" />
+                </label>
+              </form>
             </div>
-            <div id="characters-grid" class="characters-grid"></div>
+
+            <div class="card">
+              <div class="card-header-inline">
+                <h3 class="card-title">Reusable Cast Roster</h3>
+                <span class="meta-text" id="characters-count-label">5 characters</span>
+              </div>
+              <div id="characters-grid" class="characters-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Library: Props -->
+        <div id="lib-pane-props" class="lib-pane" hidden>
+          <div class="two-col-grid">
+            <div class="card">
+              <h3 class="card-title">Upload Custom Prop</h3>
+              <p class="hint-text">Upload doors, furniture, food plates, utensils, lamps, or any PNG object from your Android phone.</p>
+              <form id="upload-prop-form" class="form-stack" style="margin-top: 10px;">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="upload-prop-name">Prop Name</label>
+                    <input type="text" id="upload-prop-name" maxlength="50" placeholder="e.g., Old Brass Lock" />
+                  </div>
+                  <div class="field">
+                    <label for="upload-prop-cat">Category</label>
+                    <select id="upload-prop-cat">
+                      <option value="Doors">Doors</option>
+                      <option value="Furniture">Furniture</option>
+                      <option value="Food">Food</option>
+                      <option value="Utensils">Utensils</option>
+                      <option value="Objects">Objects</option>
+                      <option value="Custom">Custom</option>
+                    </select>
+                  </div>
+                </div>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="upload-prop-cutout" />
+                  <span>Auto-remove solid background color</span>
+                </label>
+                <label class="btn btn-primary btn-block file-btn">
+                  Upload Prop Image
+                  <input type="file" id="upload-prop-file" class="sr-only" accept="image/png,image/webp,image/*" />
+                </label>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header-inline">
+                <h3 class="card-title">Props Library</h3>
+                <span class="meta-text" id="props-count-label">17 props</span>
+              </div>
+              <div id="library-props-grid" class="asset-mini-grid asset-mini-grid-lg"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Library: Backgrounds -->
+        <div id="lib-pane-bgs" class="lib-pane" hidden>
+          <div class="two-col-grid">
+            <div class="card">
+              <h3 class="card-title">Generate Custom 2D Cartoon Background</h3>
+              <form id="gen-bg-form" class="form-stack">
+                <div class="field">
+                  <label for="gen-bg-name">Background Name</label>
+                  <input type="text" id="gen-bg-name" maxlength="50" placeholder="e.g., Monsoon Village Road" />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="gen-bg-type">Location Type</label>
+                    <select id="gen-bg-type">
+                      <option value="village">Indian Village Lane</option>
+                      <option value="courtyard">House Courtyard / Hall</option>
+                      <option value="rooftop">Rooftop Terrace</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="gen-bg-time">Time of Day</label>
+                    <select id="gen-bg-time">
+                      <option value="night">Midnight</option>
+                      <option value="dusk">Twilight Dusk</option>
+                      <option value="monsoon">Monsoon Storm</option>
+                      <option value="dawn">Early Dawn</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="gen-bg-weather">Atmosphere</label>
+                  <select id="gen-bg-weather">
+                    <option value="mist">Light Mist</option>
+                    <option value="rain">Falling Rain</option>
+                    <option value="clear">Clear</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" id="btn-gen-bg-submit">Generate &amp; Save Background</button>
+              </form>
+
+              <hr class="divider" />
+              <h3 class="card-title">Upload Custom Background</h3>
+              <div class="form-stack">
+                <div class="field">
+                  <label for="upload-bg-name">Name (Optional)</label>
+                  <input type="text" id="upload-bg-name" maxlength="50" placeholder="e.g., My Room Photo" />
+                </div>
+                <label class="btn btn-secondary btn-block file-btn">
+                  Choose Background Image
+                  <input type="file" id="upload-bg-file" class="sr-only" accept="image/*" />
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header-inline">
+                <h3 class="card-title">All Backgrounds</h3>
+                <span class="meta-text" id="bgs-count-label">10 backgrounds</span>
+              </div>
+              <div id="library-bgs-grid" class="backdrop-picker backdrop-picker-lg"></div>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- 5. STORYBOARD PREVIEW PANEL -->
+      <!-- 5. STORYBOARD & VIDEO EXPORT -->
       <section id="panel-storyboard" class="panel" aria-labelledby="heading-storyboard">
         <div class="section-header">
           <div>
-            <h2 id="heading-storyboard">Storyboard Preview</h2>
-            <p class="section-desc">Review shot pacing, audio attachment, and step through the full sequence.</p>
+            <h2 id="heading-storyboard">Storyboard &amp; Export</h2>
+            <p class="section-desc">Preview your animated sequence with audio and export it directly as a downloadable video file.</p>
           </div>
           <div class="header-btn-group">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-play-storyboard">
-              Play Preview
-            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-play-storyboard">Play Preview</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-export-video">Export Video</button>
           </div>
         </div>
 
-        <div class="storyboard-summary" id="storyboard-summary">
+        <div class="storyboard-summary">
           <span id="sb-summary-project">Project: —</span>
           <span id="sb-summary-scenes">0 scenes</span>
           <span id="sb-summary-duration">0s total</span>
@@ -464,7 +706,7 @@
       </section>
     </main>
 
-    <!-- Bottom Mobile Navigation -->
+    <!-- Mobile Bottom Navigation -->
     <nav class="bottom-nav" aria-label="Mobile Studio Navigation">
       <button type="button" class="bottom-nav-btn is-active" data-tab="projects">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -483,16 +725,18 @@
       <button type="button" class="bottom-nav-btn" data-tab="editor">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2" y="4" width="20" height="16" rx="2" />
-          <path d="M8 4v16M16 4v16M2 12h20" />
+          <circle cx="8" cy="11" r="2" />
+          <path d="M21 15l-5-5-6 6" />
         </svg>
-        <span>Editor</span>
+        <span>Studio</span>
       </button>
-      <button type="button" class="bottom-nav-btn" data-tab="characters">
+      <button type="button" class="bottom-nav-btn" data-tab="library">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M5 20a7 7 0 0 1 14 0" />
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M3 19a6 6 0 0 1 12 0" />
+          <path d="M16 11h5M18.5 8.5v5" />
         </svg>
-        <span>Cast</span>
+        <span>Library</span>
       </button>
       <button type="button" class="bottom-nav-btn" data-tab="storyboard">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -501,7 +745,7 @@
           <rect x="3" y="13" width="8" height="7" rx="1.5" />
           <rect x="13" y="13" width="8" height="7" rx="1.5" />
         </svg>
-        <span>Board</span>
+        <span>Export</span>
       </button>
     </nav>
   </div>
@@ -513,22 +757,14 @@
         <h3 id="preview-modal-title">Sequence Preview</h3>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-close-preview">Close</button>
       </div>
-      <div class="stage preview-stage" id="preview-stage" data-aspect="16:9">
-        <img id="preview-backdrop" class="stage-backdrop" src="assets/asylum_corridor.jpg" alt="Preview frame" />
-        <div class="stage-mood-layer" id="preview-mood-layer"></div>
-        <div class="stage-fog-layer" id="preview-fog-layer"></div>
-        <div class="stage-vignette"></div>
-        <div class="stage-character-slot" id="preview-character-slot" hidden></div>
-        <div class="stage-caption" id="preview-caption"></div>
-        <div class="stage-hud">
-          <span id="preview-scene-label">Scene 1 / 1</span>
-          <span id="preview-time-label">0.0s</span>
-        </div>
+      <div class="canvas-stage-box preview-stage-box" id="preview-stage-box" data-aspect="16:9">
+        <canvas id="preview-canvas" width="960" height="540"></canvas>
       </div>
       <div class="preview-progress-track">
         <div class="preview-progress-fill" id="preview-progress-fill"></div>
       </div>
       <div class="modal-footer">
+        <span class="meta-text" id="preview-time-label">0.0s / 0.0s</span>
         <span class="meta-text" id="preview-audio-status">Audio: None</span>
         <div class="header-btn-group">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-restart-preview">Restart</button>
@@ -538,7 +774,37 @@
     </div>
   </div>
 
+  <!-- Video Export Modal -->
+  <div id="export-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-modal-title" hidden>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="export-modal-title">Export Story Video</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-export">Close</button>
+      </div>
+
+      <div id="export-progress-area" class="form-stack">
+        <p id="export-status-text" class="meta-text">Preparing canvas renderer...</p>
+        <div class="preview-progress-track">
+          <div class="preview-progress-fill" id="export-progress-fill"></div>
+        </div>
+        <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-cancel-export">Cancel Export</button>
+      </div>
+
+      <div id="export-done-area" class="form-stack" hidden>
+        <video id="export-result-video" class="export-video-preview" controls playsinline></video>
+        <p id="export-result-meta" class="meta-text"></p>
+        <a id="btn-download-video" class="btn btn-primary btn-block" download="horror-animation.webm">Download Video</a>
+      </div>
+
+      <div id="export-error-area" class="feedback-msg is-error" hidden></div>
+    </div>
+  </div>
+
   <script src="js/audio-store.js"></script>
+  <script src="js/media-store.js"></script>
+  <script src="js/cartoon-assets.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/exporter.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
