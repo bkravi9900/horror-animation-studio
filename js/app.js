@@ -324,7 +324,8 @@
       audio: document.getElementById("panel-audio"),
       editor: document.getElementById("panel-editor"),
       library: document.getElementById("panel-library"),
-      storyboard: document.getElementById("panel-storyboard")
+      storyboard: document.getElementById("panel-storyboard"),
+      ai: document.getElementById("panel-ai")
     },
 
     // Projects
@@ -509,10 +510,27 @@
     modalCharUploadForm: document.getElementById("modal-char-upload-form"),
     modalCharUploadName: document.getElementById("modal-char-upload-name"),
     modalCharUploadCutout: document.getElementById("modal-char-upload-cutout"),
-    btnModalSaveAddChar: document.getElementById("btn-modal-save-add-char")
+    btnModalSaveAddChar: document.getElementById("btn-modal-save-add-char"),
+
+    // AI Audio-to-Animation Studio
+    aiStatusBadge: document.getElementById("ai-status-badge"),
+    aiBackendForm: document.getElementById("ai-backend-form"),
+    aiBackendUrlInput: document.getElementById("ai-backend-url-input"),
+    btnAiDisconnect: document.getElementById("btn-ai-disconnect"),
+    aiConnectionMsg: document.getElementById("ai-connection-msg"),
+    aiAudioStatus: document.getElementById("ai-audio-status"),
+    btnAiGotoAudio: document.getElementById("btn-ai-goto-audio"),
+    aiOptGenBgs: document.getElementById("ai-opt-gen-bgs"),
+    aiOptGenChars: document.getElementById("ai-opt-gen-chars"),
+    btnAiGenerate: document.getElementById("btn-ai-generate"),
+    aiRunStatus: document.getElementById("ai-run-status"),
+    aiChecklist: document.getElementById("ai-pipeline-checklist"),
+    aiTranscriptWrap: document.getElementById("ai-transcript-wrap"),
+    aiTranscriptList: document.getElementById("ai-transcript-list")
   };
 
   let pendingCharUpload = null; // { file, previewUrl }
+  let aiHealth = { connected: false, aiConfigured: false, url: "", capabilities: {} };
 
   function saveState() {
     try {
@@ -676,6 +694,8 @@
       hydrateActiveAudio();
     } else if (tabName === "projects") {
       renderProjects();
+    } else if (tabName === "ai") {
+      renderAiStudio();
     }
   }
 
@@ -2165,6 +2185,243 @@
     els.btnExportVideo.addEventListener("click", runVideoExport);
     els.btnCancelExport.addEventListener("click", () => EX.cancelExport());
     els.btnCloseExport.addEventListener("click", () => { EX.cancelExport(); els.exportModal.hidden = true; });
+
+    // AI Audio-to-Animation Studio (real backend only — no fake generation)
+    els.aiBackendUrlInput.value = window.StudioAIPipeline ? window.StudioAIPipeline.getBackendUrl() : "";
+    els.aiBackendForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await checkAiBackendConnection(els.aiBackendUrlInput.value.trim());
+    });
+    els.btnAiDisconnect.addEventListener("click", () => {
+      if (window.StudioAIPipeline) window.StudioAIPipeline.setBackendUrl("");
+      els.aiBackendUrlInput.value = "";
+      aiHealth = { connected: false, aiConfigured: false, url: "", capabilities: {} };
+      setFeedbackEl(els.aiConnectionMsg, "Backend URL cleared. AI generation is disabled.", "");
+      renderAiStudio();
+    });
+    els.btnAiGotoAudio.addEventListener("click", () => switchTab("audio"));
+    els.btnAiGenerate.addEventListener("click", runRealAiPipeline);
+  }
+
+  function setFeedbackEl(el, message, type = "") {
+    if (!el) return;
+    if (!message) { el.hidden = true; el.textContent = ""; return; }
+    el.textContent = message;
+    el.className = "feedback-msg" + (type ? ` is-${type}` : "");
+    el.hidden = false;
+  }
+
+  function renderAiStudio() {
+    if (!els.aiStatusBadge) return;
+    const proj = getActiveProject();
+    const hasLocalAudio = Boolean(proj && proj.audio && proj.audio.source === "file");
+
+    if (aiHealth.connected && aiHealth.aiConfigured) {
+      els.aiStatusBadge.textContent = "Backend Connected";
+      els.aiStatusBadge.className = "badge badge-accent";
+    } else if (aiHealth.connected && !aiHealth.aiConfigured) {
+      els.aiStatusBadge.textContent = "Server Missing API Key";
+      els.aiStatusBadge.className = "badge";
+    } else {
+      els.aiStatusBadge.textContent = "Backend Not Connected";
+      els.aiStatusBadge.className = "badge";
+    }
+
+    if (hasLocalAudio) {
+      els.aiAudioStatus.textContent = `Loaded Hindi/story audio: ${proj.audio.name} (${formatBytes(proj.audio.size)})`;
+    } else if (proj && proj.audio && proj.audio.source === "url") {
+      els.aiAudioStatus.textContent = `URL audio loaded (${proj.audio.name}). Upload an MP3/WAV file from phone storage for AI transcription.`;
+    } else {
+      els.aiAudioStatus.textContent = "No MP3/WAV file loaded yet. Upload your Hindi story audio in the Audio tab first.";
+    }
+
+    els.aiChecklist.querySelectorAll("[data-ai-cap]").forEach((li) => {
+      const cap = li.dataset.aiCap;
+      const ready = Boolean(aiHealth.connected && aiHealth.aiConfigured && aiHealth.capabilities[cap]);
+      li.classList.toggle("is-ready", ready);
+      li.classList.toggle("is-pending", !ready);
+    });
+
+    const canRun = Boolean(aiHealth.connected && aiHealth.aiConfigured && hasLocalAudio);
+    els.btnAiGenerate.disabled = !canRun;
+    if (!aiHealth.connected || !aiHealth.aiConfigured) {
+      els.btnAiGenerate.textContent = "Generate Story (Connect Backend First)";
+    } else if (!hasLocalAudio) {
+      els.btnAiGenerate.textContent = "Upload MP3 / WAV Audio First to Generate";
+    } else {
+      els.btnAiGenerate.textContent = "Generate 9:16 Animated Story from Audio";
+    }
+  }
+
+  async function checkAiBackendConnection(rawUrl) {
+    if (!window.StudioAIPipeline) return;
+    setFeedbackEl(els.aiConnectionMsg, "Checking backend /api/health...", "");
+    try {
+      const info = await window.StudioAIPipeline.checkHealth(rawUrl);
+      window.StudioAIPipeline.setBackendUrl(info.url);
+      aiHealth = { connected: true, ...info };
+      if (info.aiConfigured) {
+        setFeedbackEl(els.aiConnectionMsg, `Connected to ${info.url} (models: ${info.textModel}, ${info.imageModel}).`, "success");
+      } else {
+        setFeedbackEl(els.aiConnectionMsg, "Backend reachable, but GEMINI_API_KEY is not configured on the server yet.", "error");
+      }
+    } catch (err) {
+      aiHealth = { connected: false, aiConfigured: false, url: "", capabilities: {} };
+      setFeedbackEl(els.aiConnectionMsg, `Connection failed: ${err.message || err}`, "error");
+    }
+    renderAiStudio();
+  }
+
+  async function runRealAiPipeline() {
+    if (!window.StudioAIPipeline || !aiHealth.connected || !aiHealth.aiConfigured) {
+      setFeedbackEl(els.aiRunStatus, "Connect a configured AI backend first.", "error");
+      return;
+    }
+    const proj = getActiveProject();
+    const audioRec = await AS.loadBlob(proj.id).catch(() => null);
+    if (!audioRec || !audioRec.blob) {
+      setFeedbackEl(els.aiRunStatus, "Upload an MP3 or WAV audio file in the Audio tab first.", "error");
+      return;
+    }
+
+    const AP = window.StudioAIPipeline;
+    els.btnAiGenerate.disabled = true;
+    try {
+      setFeedbackEl(els.aiRunStatus, "Step 1/3: Transcribing Hindi audio & detecting speakers/scenes...", "");
+      const story = await AP.analyzeAudio(aiHealth.url, audioRec.blob, audioRec.fileName || "story.mp3", proj.title);
+
+      // Show transcript
+      if (Array.isArray(story.transcript) && story.transcript.length) {
+        els.aiTranscriptWrap.hidden = false;
+        els.aiTranscriptList.innerHTML = story.transcript
+          .map((t) => `<div class="layer-row"><div class="layer-row-info"><strong>${escapeHtml(t.speaker || "Narrator")} (${Number(t.startSec || 0).toFixed(1)}s–${Number(t.endSec || 0).toFixed(1)}s)</strong><span>${escapeHtml(t.text || "")}</span></div></div>`)
+          .join("");
+      }
+
+      // Match or generate reusable consistent characters (preserves existing uploaded Cast like "बहू")
+      const charMap = new Map();
+      const wantChars = els.aiOptGenChars.checked;
+      for (const ch of (story.characters || [])) {
+        const existing = AP.matchExistingCharacter(state.characters, ch.name);
+        if (existing) {
+          charMap.set(ch.name, existing.id);
+          continue;
+        }
+        if (wantChars && ch.visualPrompt) {
+          setFeedbackEl(els.aiRunStatus, `Step 2/3: Creating character "${ch.name}"...`, "");
+          const rawBlob = await AP.generateCharacter(aiHealth.url, ch.name, ch.visualPrompt);
+          const cutout = await MS.removeSolidBackgroundToPng(rawBlob).catch(() => rawBlob);
+          const mediaId = uid("cimg");
+          await MS.saveImage(mediaId, cutout, { name: ch.name, kind: "character", mimeType: "image/png" });
+          const url = URL.createObjectURL(cutout);
+          customUrlMap.set(mediaId, url);
+          await R.registerImageBlobUrl(mediaId, url);
+          const charObj = { id: uid("char"), name: ch.name, role: ch.role || "AI Cast", kind: "image", mediaId, notes: ch.visualPrompt.slice(0, 120), builtIn: false };
+          state.characters.unshift(charObj);
+          charMap.set(ch.name, charObj.id);
+        } else {
+          const charObj = {
+            id: uid("char"),
+            name: ch.name,
+            role: ch.role || "Story",
+            kind: "rig",
+            builtIn: false,
+            notes: ch.visualPrompt || "Generated from story analysis",
+            dna: {
+              skin: ch.skin || "#c98b5b",
+              skinShadow: "#8d5836",
+              hair: "#1a1514",
+              outfit: ["kurti", "kurta", "saree", "boy", "hooded"].includes(ch.outfit) ? ch.outfit : "kurti",
+              primary: ch.primary || "#2a6f6b",
+              secondary: ch.secondary || "#d9a23b",
+              bottom: "#2a3242",
+              glasses: Boolean(ch.glasses),
+              bindi: Boolean(ch.bindi),
+              mustache: Boolean(ch.mustache),
+              hood: ch.outfit === "hooded"
+            }
+          };
+          state.characters.unshift(charObj);
+          charMap.set(ch.name, charObj.id);
+        }
+      }
+
+      // Generate 9:16 2D Indian cartoon backgrounds & assemble scenes
+      const wantBgs = els.aiOptGenBgs.checked;
+      const newScenes = [];
+      const rawScenes = Array.isArray(story.scenes) ? story.scenes : [];
+      for (let i = 0; i < rawScenes.length; i++) {
+        const s = rawScenes[i];
+        let backgroundId = "solid";
+        if (wantBgs && s.backgroundPrompt) {
+          setFeedbackEl(els.aiRunStatus, `Step 3/3: Generating 9:16 background ${i + 1}/${rawScenes.length}...`, "");
+          const bgBlob = await AP.generateBackground(aiHealth.url, s.backgroundPrompt, "9:16");
+          const mediaId = uid("bg");
+          await MS.saveImage(mediaId, bgBlob, { name: s.title || `AI Scene ${i + 1}`, kind: "background", mimeType: bgBlob.type || "image/png" });
+          const url = URL.createObjectURL(bgBlob);
+          customUrlMap.set(mediaId, url);
+          await R.registerImageBlobUrl(mediaId, url);
+          state.customBackgrounds.unshift({ id: mediaId, name: s.title || `AI Scene ${i + 1}`, category: "Custom", mediaId });
+          backgroundId = mediaId;
+        }
+
+        const layers = [];
+        let z = 1;
+        (s.props || []).forEach((pid, pIdx) => {
+          layers.push({ id: uid("lyr"), kind: "prop", refId: pid, x: 0.25 + (pIdx % 3) * 0.24, y: 0.72, scale: 0.65, rotation: 0, flipX: false, zIndex: z++, opacity: 1, motion: "none" });
+        });
+        (s.characters || []).forEach((c) => {
+          const refId = charMap.get(c.name) || (AP.matchExistingCharacter(state.characters, c.name) || {}).id;
+          if (!refId) return;
+          layers.push({
+            id: uid("lyr"),
+            kind: "character",
+            refId,
+            x: typeof c.x === "number" ? c.x : 0.5,
+            y: typeof c.y === "number" ? c.y : 0.66,
+            scale: typeof c.scale === "number" ? c.scale : 0.95,
+            rotation: 0,
+            flipX: false,
+            zIndex: z++,
+            opacity: 1,
+            expression: c.expression || "neutral",
+            pose: c.pose || "idle",
+            motion: c.motion || "bob"
+          });
+        });
+
+        newScenes.push({
+          id: uid("scn"),
+          title: s.title || `Scene ${i + 1}`,
+          duration: Math.max(2, Number(s.duration) || ((Number(s.endSec) || 5) - (Number(s.startSec) || 0)) || 5),
+          backgroundId,
+          bgColor: "#141824",
+          camera: s.camera || "zoomIn",
+          mood: s.mood || "neutral",
+          effect: s.effect || "fog",
+          transition: s.transition || "fade",
+          caption: s.caption || "",
+          layers
+        });
+      }
+
+      if (!newScenes.length) {
+        throw new Error("AI backend returned no scenes from the audio.");
+      }
+
+      proj.aspect = "9:16";
+      proj.scenes = newScenes;
+      state.activeSceneIndex = 0;
+      state.selectedLayerId = null;
+      saveState();
+      renderAll();
+      setFeedbackEl(els.aiRunStatus, `Created ${newScenes.length} synchronized 9:16 scenes! Open Storyboard & Export to preview or download video.`, "success");
+      switchTab("storyboard");
+    } catch (err) {
+      setFeedbackEl(els.aiRunStatus, `AI generation failed: ${err.message || err}`, "error");
+    } finally {
+      renderAiStudio();
+    }
   }
 
   function init() {
@@ -2174,6 +2431,7 @@
     switchTab(state.activeTab || "editor");
     hydrateActiveAudio();
     hydrateCustomMedia();
+    renderAiStudio();
   }
 
   init();

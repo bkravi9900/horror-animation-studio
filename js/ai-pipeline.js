@@ -1,0 +1,123 @@
+/* Real AI Audio-to-Animation Pipeline Client
+ * Talks ONLY to a user-configured HTTPS backend proxy (never stores secret API keys on GitHub Pages).
+ */
+(function (global) {
+  "use strict";
+
+  const BACKEND_URL_KEY = "horror_studio_ai_backend_url";
+
+  function getBackendUrl() {
+    try {
+      return (localStorage.getItem(BACKEND_URL_KEY) || "").trim().replace(/\/+$/, "");
+    } catch (_err) {
+      return "";
+    }
+  }
+
+  function setBackendUrl(url) {
+    const clean = String(url || "").trim().replace(/\/+$/, "");
+    try {
+      if (clean) localStorage.setItem(BACKEND_URL_KEY, clean);
+      else localStorage.removeItem(BACKEND_URL_KEY);
+    } catch (_err) {
+      // ignore storage errors
+    }
+    return clean;
+  }
+
+  function validateBackendUrl(raw) {
+    const clean = String(raw || "").trim().replace(/\/+$/, "");
+    if (!clean) throw new Error("Enter your backend HTTPS URL first (e.g., https://your-service.run.app).");
+    const u = new URL(clean);
+    if (!["https:", "http:"].includes(u.protocol)) {
+      throw new Error("Backend URL must start with https:// (or http://localhost for local testing).");
+    }
+    return clean;
+  }
+
+  async function checkHealth(url) {
+    const base = validateBackendUrl(url);
+    const res = await fetch(`${base}/api/health`, { method: "GET" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || `Backend returned HTTP ${res.status}.`);
+    }
+    return {
+      url: base,
+      aiConfigured: Boolean(data.aiConfigured),
+      capabilities: data.capabilities || {},
+      textModel: data.textModel || "",
+      imageModel: data.imageModel || ""
+    };
+  }
+
+  async function analyzeAudio(backendUrl, audioBlob, fileName, title = "") {
+    const base = validateBackendUrl(backendUrl);
+    const fd = new FormData();
+    fd.append("audio", audioBlob, fileName || "story.mp3");
+    if (title) fd.append("title", title);
+
+    const res = await fetch(`${base}/api/analyze-audio`, {
+      method: "POST",
+      body: fd
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok || !data.story) {
+      throw new Error((data && data.error) || `Audio analysis failed (HTTP ${res.status}).`);
+    }
+    return data.story;
+  }
+
+  function base64ToBlob(b64, mimeType = "image/png") {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mimeType });
+  }
+
+  async function generateBackground(backendUrl, prompt, aspectRatio = "9:16") {
+    const base = validateBackendUrl(backendUrl);
+    const res = await fetch(`${base}/api/generate-background`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt, aspectRatio })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok || !data.base64) {
+      throw new Error((data && data.error) || `Background generation failed (HTTP ${res.status}).`);
+    }
+    return base64ToBlob(data.base64, data.mimeType || "image/png");
+  }
+
+  async function generateCharacter(backendUrl, name, prompt) {
+    const base = validateBackendUrl(backendUrl);
+    const res = await fetch(`${base}/api/generate-character`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, prompt })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok || !data.base64) {
+      throw new Error((data && data.error) || `Character generation failed (HTTP ${res.status}).`);
+    }
+    return base64ToBlob(data.base64, data.mimeType || "image/png");
+  }
+
+  /* Match AI character name with an existing reusable character (preserves uploaded PNGs like "बहू") */
+  function matchExistingCharacter(characters, name) {
+    const norm = String(name || "").trim().toLowerCase();
+    if (!norm) return null;
+    return characters.find((c) => String(c.name || "").trim().toLowerCase() === norm) || null;
+  }
+
+  global.StudioAIPipeline = {
+    getBackendUrl,
+    setBackendUrl,
+    validateBackendUrl,
+    checkHealth,
+    analyzeAudio,
+    generateBackground,
+    generateCharacter,
+    matchExistingCharacter
+  };
+})(window);

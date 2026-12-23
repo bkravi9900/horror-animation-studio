@@ -75,6 +75,12 @@
         </svg>
         <span>Storyboard &amp; Export</span>
       </button>
+      <button type="button" class="nav-tab" data-tab="ai" id="tab-ai">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z" />
+        </svg>
+        <span>AI Studio</span>
+      </button>
     </nav>
 
     <!-- Main Workspace -->
@@ -732,6 +738,72 @@
 
         <div id="storyboard-grid" class="storyboard-grid"></div>
       </section>
+
+      <!-- 6. AI AUDIO-TO-ANIMATION STUDIO (REAL BACKEND REQUIRED — NO FAKE AI) -->
+      <section id="panel-ai" class="panel" aria-labelledby="heading-ai">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-ai">AI Audio-to-Animation Studio</h2>
+            <p class="section-desc">Connect your secure AI backend to automatically transcribe Hindi MP3/WAV audio, break the story into 9:16 scenes, generate matching 2D Indian cartoon backgrounds &amp; characters, and sync your final video. <strong>No API keys are ever stored on GitHub Pages.</strong></p>
+          </div>
+          <span class="badge" id="ai-status-badge">Backend Not Connected</span>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <h3 class="card-title">1. Connect Secure AI Backend</h3>
+            <p class="hint-text">Deploy <code>backend/server.js</code> to Google Cloud Run, Render, or Railway with <code>GEMINI_API_KEY</code> set as a server-side secret, then paste its HTTPS URL below.</p>
+            <form id="ai-backend-form" class="form-stack" style="margin-top: 10px;" novalidate>
+              <div class="field">
+                <label for="ai-backend-url-input">Backend HTTPS URL</label>
+                <input type="url" id="ai-backend-url-input" placeholder="https://your-ai-backend.run.app" inputmode="url" />
+              </div>
+              <div class="inline-actions">
+                <button type="submit" class="btn btn-primary btn-sm" id="btn-ai-check">Check Connection</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-ai-disconnect">Clear URL</button>
+              </div>
+            </form>
+            <div id="ai-connection-msg" class="feedback-msg" role="status" hidden></div>
+
+            <hr class="divider" />
+            <h3 class="card-title">2. Story Audio Source</h3>
+            <p class="meta-text" id="ai-audio-status">Checking loaded project audio...</p>
+            <div class="inline-actions" style="margin-top: 8px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-ai-goto-audio">Upload / Change Hindi MP3 or WAV</button>
+            </div>
+
+            <div class="toggle-row" style="margin-top: 12px;">
+              <label class="checkbox-inline"><input type="checkbox" id="ai-opt-gen-bgs" checked /><span>Generate 9:16 2D Indian cartoon backgrounds</span></label>
+              <label class="checkbox-inline"><input type="checkbox" id="ai-opt-gen-chars" checked /><span>Reuse existing Cast PNGs (like "बहू") &amp; generate missing characters</span></label>
+            </div>
+
+            <div class="inline-actions" style="margin-top: 14px;">
+              <button type="button" class="btn btn-primary btn-block" id="btn-ai-generate" disabled>
+                Generate Story (Connect Backend First)
+              </button>
+            </div>
+            <div id="ai-run-status" class="feedback-msg" role="status" hidden></div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title">Automated Workflow Status</h3>
+            <ul class="ai-step-list" id="ai-pipeline-checklist">
+              <li class="ai-step is-ready"><strong>1. Upload Hindi MP3 / WAV</strong><span>Ready locally in Audio tab (Android storage supported)</span></li>
+              <li class="ai-step is-pending" data-ai-cap="transcription"><strong>2. Hindi Transcription &amp; Speakers</strong><span>Requires Gemini backend (<code>/api/analyze-audio</code>)</span></li>
+              <li class="ai-step is-pending" data-ai-cap="storyBreakdown"><strong>3. Story &amp; Scene Breakdown</strong><span>Requires Gemini backend (JSON timestamps, expressions, props)</span></li>
+              <li class="ai-step is-pending" data-ai-cap="backgroundGeneration"><strong>4. Generate 9:16 2D Backgrounds</strong><span>Requires Imagen backend (<code>/api/generate-background</code>)</span></li>
+              <li class="ai-step is-pending" data-ai-cap="characterGeneration"><strong>5. Consistent Character Assets</strong><span>Preserves uploaded Cast; requires Imagen backend for new PNGs</span></li>
+              <li class="ai-step is-ready"><strong>6. Auto-Assemble, Preview &amp; Export 9:16 Video</strong><span>Ready locally (<code>renderer.js</code> + <code>exporter.js</code>)</span></li>
+            </ul>
+
+            <div id="ai-transcript-wrap" hidden>
+              <hr class="divider" />
+              <h3 class="card-title">Generated Hindi Transcript</h3>
+              <div id="ai-transcript-list" class="layers-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Mobile Bottom Navigation -->
@@ -774,6 +846,12 @@
           <rect x="13" y="13" width="8" height="7" rx="1.5" />
         </svg>
         <span>Export</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-tab="ai">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z" />
+        </svg>
+        <span>AI</span>
       </button>
     </nav>
   </div>
@@ -860,6 +938,7 @@
   <script src="js/cartoon-assets.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/exporter.js"></script>
+  <script src="js/ai-pipeline.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
