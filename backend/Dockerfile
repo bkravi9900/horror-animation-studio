@@ -8,6 +8,7 @@ ENV NODE_ENV=production \
 RUN apk add --no-cache \
       ffmpeg \
       librsvg \
+      rsvg-convert \
       fontconfig \
       font-noto-devanagari \
       font-noto \
