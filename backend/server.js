@@ -17,11 +17,13 @@ import path from "node:path";
 import {
   INDIAN_STYLE_LOCK,
   checkSystemCapabilities,
+  isQuotaOrBillingError,
   probeMedia,
   analyzeHindiAudio,
   generateImageWithGemini,
   generateCharacterReference,
   generateComposedSceneImage,
+  renderLocalCartoonSceneAssets,
   renderAnimatedVideoMp4
 } from "./video-pipeline.js";
 
@@ -31,8 +33,10 @@ app.set("trust proxy", 1);
 
 const PORT = Number(process.env.PORT) || 8080;
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
-const GEMINI_TEXT_MODEL = (process.env.GEMINI_TEXT_MODEL || "gemini-2.5-flash").trim();
+const GEMINI_TEXT_MODEL = (process.env.GEMINI_TEXT_MODEL || "gemini-3.5-flash-lite").trim();
 const GEMINI_IMAGE_MODEL = (process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image").trim();
+// "auto" tries Gemini image once if available and seamlessly falls back to free local 2D Indian cartoon engine on quota/billing limit.
+const IMAGE_PROVIDER = (process.env.IMAGE_PROVIDER || "auto").trim().toLowerCase();
 const RATE_LIMIT_PER_MIN = Math.max(1, Number(process.env.RATE_LIMIT_PER_MIN) || 20);
 const MAX_UPLOAD_MB = Math.max(10, Math.min(100, Number(process.env.MAX_UPLOAD_MB) || 50));
 const JOB_TTL_MS = Math.max(15 * 60_000, Number(process.env.JOB_TTL_MS) || 2 * 60 * 60_000);
@@ -51,10 +55,11 @@ const allowedOrigins = (
 // Ensure jobs storage directory exists
 fs.mkdirSync(JOBS_ROOT, { recursive: true });
 
-// Detect system binaries (ffmpeg, ffprobe, Noto Sans Devanagari) at startup
+// Detect system binaries (ffmpeg, ffprobe, rsvg-convert, Noto Sans Devanagari) at startup
 let systemCaps = {
   ffmpegAvailable: false,
   ffprobeAvailable: false,
+  rsvgAvailable: false,
   devanagariFontAvailable: false,
   ffmpegVersion: ""
 };
@@ -368,42 +373,60 @@ async function runVideoJob(job) {
 
     if (job.cancelled) throw new Error("Job cancelled by user.");
 
-    // 3. Scene Creation (consistent character reference sheets + unique 9:16 2D Indian cartoon scene plates)
+    // 3. Scene Creation (auto: try Gemini image once if configured; fall back immediately to free local 2D Indian cartoon engine)
     const charsDir = path.join(job.dir, "chars");
     await fsp.mkdir(charsDir, { recursive: true });
-    const totalAssets = story.characters.length + story.scenes.length;
+    const charMap = new Map();
+    for (const ch of story.characters) {
+      charMap.set(String(ch.name || "").trim().toLowerCase(), ch);
+    }
+
+    const totalAssets = story.scenes.length;
     job.totalAssets = totalAssets;
     job.assetsGenerated = 0;
 
-    setStage(
-      job,
-      "sceneCreation",
-      "running",
-      `Generating ${story.characters.length} character reference(s) and ${story.scenes.length} vertical 9:16 scenes...`,
-      32,
-      "Creating consistent 2D Indian cartoon character designs..."
-    );
+    let useLocalCartoon = IMAGE_PROVIDER === "local_cartoon";
+    let visualEngine = useLocalCartoon ? "local_cartoon" : "gemini_image";
+    let fallbackNote = "";
 
     const characterRefs = new Map();
-    for (let i = 0; i < story.characters.length; i++) {
-      if (job.cancelled) throw new Error("Job cancelled by user.");
-      const ch = story.characters[i];
+    if (!useLocalCartoon && story.characters.length > 0) {
       setStage(
         job,
         "sceneCreation",
         "running",
-        `Character ${i + 1}/${story.characters.length}: "${ch.name}"`,
-        32 + Math.round((job.assetsGenerated / Math.max(1, totalAssets)) * 36),
-        `Designing consistent character "${ch.name}" (${i + 1}/${story.characters.length})...`
+        `Checking image model & creating character "${story.characters[0].name}"...`,
+        32,
+        `Creating consistent character "${story.characters[0].name}"...`
       );
-      const ref = await generateCharacterReference({
-        character: ch,
-        outDir: charsDir,
-        apiKey: GEMINI_API_KEY,
-        imageModel: GEMINI_IMAGE_MODEL
-      });
-      characterRefs.set(ch.name.trim().toLowerCase(), ref);
-      job.assetsGenerated += 1;
+      try {
+        for (let i = 0; i < story.characters.length; i++) {
+          if (job.cancelled) throw new Error("Job cancelled by user.");
+          const ch = story.characters[i];
+          const ref = await generateCharacterReference({
+            character: ch,
+            outDir: charsDir,
+            apiKey: GEMINI_API_KEY,
+            imageModel: GEMINI_IMAGE_MODEL
+          });
+          characterRefs.set(ch.name.trim().toLowerCase(), ref);
+        }
+      } catch (err) {
+        if (IMAGE_PROVIDER !== "gemini" && isQuotaOrBillingError(err) && systemCaps.rsvgAvailable) {
+          useLocalCartoon = true;
+          visualEngine = "local_cartoon";
+          fallbackNote = "Gemini image API has no free quota on this key — switched automatically to built-in free 2D Indian Cartoon Vector Engine (zero billing).";
+          characterRefs.clear();
+        } else {
+          throw err;
+        }
+      }
+    } else if (!useLocalCartoon && story.characters.length === 0) {
+      // No characters to probe; will probe on scene 1 below
+    }
+
+    if (useLocalCartoon && !systemCaps.rsvgAvailable) {
+      throw new Error("Local 2D cartoon renderer (rsvg-convert / librsvg) is not installed on this server yet.");
     }
 
     const sceneImages = [];
@@ -411,25 +434,54 @@ async function runVideoJob(job) {
     for (let i = 0; i < story.scenes.length; i++) {
       if (job.cancelled) throw new Error("Job cancelled by user.");
       const scene = story.scenes[i];
+      const pct = 34 + Math.round((job.assetsGenerated / Math.max(1, totalAssets)) * 34);
       setStage(
         job,
         "sceneCreation",
         "running",
-        `Scene ${i + 1}/${story.scenes.length}: "${scene.title}" (${scene.startSec.toFixed(1)}s–${scene.endSec.toFixed(1)}s)`,
-        32 + Math.round((job.assetsGenerated / Math.max(1, totalAssets)) * 36),
-        `Illustrating 9:16 scene ${i + 1}/${story.scenes.length}: "${scene.title}"...`
+        `${useLocalCartoon ? "Free 2D Cartoon" : "Gemini Image"} — Scene ${i + 1}/${story.scenes.length}: "${scene.title}" (${scene.locationType || "scene"})`,
+        pct,
+        `Creating 9:16 scene ${i + 1}/${story.scenes.length}: "${scene.title}"...`
       );
-      const imgPath = await generateComposedSceneImage({
-        scene,
-        storyTitle: story.title,
-        characterRefs,
-        priorLocations,
-        outPathPrefix: path.join(job.dir, `scene_${String(i).padStart(2, "0")}`),
-        apiKey: GEMINI_API_KEY,
-        imageModel: GEMINI_IMAGE_MODEL
-      });
-      sceneImages.push(imgPath);
-      priorLocations.push(`${scene.title}: ${scene.backgroundPrompt.slice(0, 120)}`);
+
+      if (!useLocalCartoon) {
+        try {
+          const imgPath = await generateComposedSceneImage({
+            scene,
+            storyTitle: story.title,
+            characterRefs,
+            priorLocations,
+            outPathPrefix: path.join(job.dir, `scene_${String(i).padStart(2, "0")}`),
+            apiKey: GEMINI_API_KEY,
+            imageModel: GEMINI_IMAGE_MODEL
+          });
+          sceneImages.push(imgPath);
+          priorLocations.push(`${scene.title}: ${scene.backgroundPrompt.slice(0, 120)}`);
+        } catch (err) {
+          if (IMAGE_PROVIDER !== "gemini" && isQuotaOrBillingError(err) && systemCaps.rsvgAvailable) {
+            useLocalCartoon = true;
+            visualEngine = "local_cartoon";
+            fallbackNote = "Gemini image API has no free quota on this key — switched automatically to built-in free 2D Indian Cartoon Vector Engine (zero billing).";
+            const layered = await renderLocalCartoonSceneAssets({
+              scene,
+              characterMap: charMap,
+              jobDir: job.dir,
+              sceneIndex: i
+            });
+            sceneImages.push(layered);
+          } else {
+            throw err;
+          }
+        }
+      } else {
+        const layered = await renderLocalCartoonSceneAssets({
+          scene,
+          characterMap: charMap,
+          jobDir: job.dir,
+          sceneIndex: i
+        });
+        sceneImages.push(layered);
+      }
       job.assetsGenerated += 1;
     }
 
@@ -440,9 +492,9 @@ async function runVideoJob(job) {
       job,
       "sceneCreation",
       "done",
-      `Generated ${story.characters.length} character reference(s) & ${sceneImages.length} unique 9:16 cartoon scenes.`,
+      `Created ${sceneImages.length} animated 9:16 cartoon scene(s) via ${visualEngine === "local_cartoon" ? "Free 2D Indian Cartoon Engine" : GEMINI_IMAGE_MODEL}.${fallbackNote ? " " + fallbackNote : ""}`,
       68,
-      "All 2D cartoon scenes created! Starting animation & camera motion..."
+      "All 2D cartoon scenes created! Starting layered animation & camera motion..."
     );
     await persistJobMeta(job);
 
@@ -470,10 +522,17 @@ async function runVideoJob(job) {
     });
 
     // Remove intermediate character/scene PNGs and input audio to minimize Render ephemeral disk use
+    const cleanupPaths = [job.audioPath];
+    for (const item of sceneImages) {
+      if (typeof item === "string") cleanupPaths.push(item);
+      else if (item) {
+        if (item.bgPngPath) cleanupPaths.push(item.bgPngPath);
+        if (Array.isArray(item.fgPaths)) cleanupPaths.push(...item.fgPaths);
+      }
+    }
     await Promise.all([
       fsp.rm(charsDir, { recursive: true, force: true }).catch(() => {}),
-      ...sceneImages.map((p) => fsp.unlink(p).catch(() => {})),
-      fsp.unlink(job.audioPath).catch(() => {})
+      ...cleanupPaths.map((p) => fsp.unlink(p).catch(() => {}))
     ]);
 
     const downloadName = safeDownloadFilename(story.title);
@@ -490,7 +549,10 @@ async function runVideoJob(job) {
       videoCodec: mediaInfo.videoCodec,
       audioCodec: mediaInfo.audioCodec,
       subtitlesBurned: Boolean(job.burnSubtitles && systemCaps.devanagariFontAvailable),
-      musicIncluded: job.includeMusic
+      musicIncluded: job.includeMusic,
+      visualEngine,
+      textModelUsed: story.textModelUsed || GEMINI_TEXT_MODEL,
+      engineNote: fallbackNote || ""
     };
     setStage(
       job,
@@ -536,7 +598,9 @@ app.get("/api/health", async (_req, res) => {
     aiConfigured: Boolean(GEMINI_API_KEY),
     ffmpegAvailable: systemCaps.ffmpegAvailable,
     ffprobeAvailable: systemCaps.ffprobeAvailable,
+    rsvgAvailable: systemCaps.rsvgAvailable,
     devanagariFontAvailable: systemCaps.devanagariFontAvailable,
+    imageProvider: IMAGE_PROVIDER,
     maxUploadMb: MAX_UPLOAD_MB,
     activeJobs,
     jobTtlMinutes: Math.round(JOB_TTL_MS / 60_000),
@@ -544,8 +608,8 @@ app.get("/api/health", async (_req, res) => {
     capabilities: {
       transcription: Boolean(GEMINI_API_KEY),
       storyBreakdown: Boolean(GEMINI_API_KEY),
-      backgroundGeneration: Boolean(GEMINI_API_KEY),
-      characterGeneration: Boolean(GEMINI_API_KEY),
+      backgroundGeneration: Boolean(GEMINI_API_KEY || systemCaps.rsvgAvailable),
+      characterGeneration: Boolean(GEMINI_API_KEY || systemCaps.rsvgAvailable),
       videoGeneration: Boolean(GEMINI_API_KEY && systemCaps.ffmpegAvailable && systemCaps.ffprobeAvailable)
     },
     textModel: GEMINI_TEXT_MODEL,

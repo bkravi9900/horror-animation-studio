@@ -11,6 +11,29 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import {
+  checkRsvgAvailable,
+  inferLocationType,
+  inferCharacterArchetype,
+  renderLocalCartoonSceneAssets
+} from "./cartoon-renderer.js";
+
+export { checkRsvgAvailable, renderLocalCartoonSceneAssets };
+
+export function isQuotaOrBillingError(err) {
+  const status = Number(err?.httpStatus) || 0;
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    status === 402 ||
+    status === 403 ||
+    status === 429 ||
+    msg.includes("quota") ||
+    msg.includes("limit: 0") ||
+    msg.includes("billing") ||
+    msg.includes("payment required") ||
+    msg.includes("resource_exhausted")
+  );
+}
 
 export const INDIAN_STYLE_LOCK =
   "2D Indian cartoon illustration style matching professional Indian animated horror storytelling videos, crisp dark ink outlines, clean flat cel-shaded colors, rich atmospheric evening/night lighting, expressive Indian faces and traditional clothing, cohesive palette, zero text, zero subtitles, zero watermark, zero logo";
@@ -72,6 +95,7 @@ export async function checkSystemCapabilities() {
   const caps = {
     ffmpegAvailable: false,
     ffprobeAvailable: false,
+    rsvgAvailable: false,
     devanagariFontAvailable: false,
     ffmpegVersion: ""
   };
@@ -88,6 +112,7 @@ export async function checkSystemCapabilities() {
   } catch (_err) {
     caps.ffprobeAvailable = false;
   }
+  caps.rsvgAvailable = await checkRsvgAvailable().catch(() => false);
   try {
     const { stdout } = await runProcess("fc-list", [":lang=hi", "family"], { timeoutMs: 5000 });
     caps.devanagariFontAvailable = stdout.trim().length > 0;
@@ -273,20 +298,25 @@ export function normalizeStoryTimestamps(rawStory, audioDurationSec, maxScenes =
   story.characters = rawChars
     .filter((c) => c && String(c.name || "").trim())
     .slice(0, 8)
-    .map((c) => ({
-      name: String(c.name).trim().slice(0, 40),
-      role: String(c.role || "Character").trim().slice(0, 32),
-      visualPrompt: String(
-        c.visualPrompt || `Indian 2D cartoon character named ${c.name}, consistent traditional outfit and facial features`
-      ).trim().slice(0, 500),
-      outfit: ["kurti", "kurta", "saree", "boy", "hooded"].includes(c.outfit) ? c.outfit : "kurti",
-      skin: /^#[0-9a-f]{6}$/i.test(c.skin || "") ? c.skin : "#c98b5b",
-      primary: /^#[0-9a-f]{6}$/i.test(c.primary || "") ? c.primary : "#2a6f6b",
-      secondary: /^#[0-9a-f]{6}$/i.test(c.secondary || "") ? c.secondary : "#d9a23b",
-      glasses: Boolean(c.glasses),
-      bindi: Boolean(c.bindi),
-      mustache: Boolean(c.mustache)
-    }));
+    .map((c) => {
+      const normalized = {
+        name: String(c.name).trim().slice(0, 40),
+        role: String(c.role || "Character").trim().slice(0, 32),
+        archetype: String(c.archetype || "").trim().slice(0, 30),
+        visualPrompt: String(
+          c.visualPrompt || `Indian 2D cartoon character named ${c.name}, consistent traditional outfit and facial features`
+        ).trim().slice(0, 500),
+        outfit: ["kurti", "kurta", "saree", "boy", "hooded"].includes(c.outfit) ? c.outfit : "kurti",
+        skin: /^#[0-9a-f]{6}$/i.test(c.skin || "") ? c.skin : "#c98b5b",
+        primary: /^#[0-9a-f]{6}$/i.test(c.primary || "") ? c.primary : "#2a6f6b",
+        secondary: /^#[0-9a-f]{6}$/i.test(c.secondary || "") ? c.secondary : "#d9a23b",
+        glasses: Boolean(c.glasses),
+        bindi: Boolean(c.bindi),
+        mustache: Boolean(c.mustache)
+      };
+      normalized.archetype = inferCharacterArchetype(normalized);
+      return normalized;
+    });
 
   // Clean transcript
   story.transcript = (Array.isArray(story.transcript) ? story.transcript : [])
@@ -365,9 +395,10 @@ export function normalizeStoryTimestamps(rawStory, audioDurationSec, maxScenes =
 
     const sceneProps = (Array.isArray(s.props) ? s.props : []).filter((p) => VALID_PROPS.has(p));
 
-    return {
+    const sceneObj = {
       index: idx,
       title: String(s.title || `Scene ${idx + 1}`).trim().slice(0, 60),
+      locationType: String(s.locationType || "").trim().slice(0, 30),
       startSec,
       endSec,
       duration,
@@ -384,6 +415,8 @@ export function normalizeStoryTimestamps(rawStory, audioDurationSec, maxScenes =
       characters: sceneChars,
       props: sceneProps
     };
+    sceneObj.locationType = inferLocationType(sceneObj);
+    return sceneObj;
   });
 
   return story;
@@ -425,6 +458,7 @@ Output JSON shape:
     {
       "name": "character name (e.g. चुड़ैल, बहू, पुजारी)",
       "role": "protagonist|entity|elder|villager|narrator",
+      "archetype": "chudail|pujari|woman_saree|woman_kurti|man_kurta|elder_woman|boy|shadow_entity",
       "visualPrompt": "Detailed locked English 2D Indian cartoon visual design: age, hair, outfit style & exact colors, skin tone, distinctive traits",
       "outfit": "kurti|kurta|saree|boy|hooded",
       "skin": "#c98b5b",
@@ -438,6 +472,7 @@ Output JSON shape:
   "scenes": [
     {
       "title": "short scene title",
+      "locationType": "temple|village_lane|haveli|forest|kitchen|bedroom|veranda|courtyard|riverbank|road|tea_stall|cremation_ground",
       "startSec": 0.0,
       "endSec": 5.0,
       "duration": 5.0,
@@ -455,7 +490,7 @@ Output JSON shape:
         {
           "name": "must match a name from top-level characters array",
           "expression": "neutral|scared|shocked|speaking|worried|suspicious|angry|eerie",
-          "pose": "idle|walking|pointing|scared|running|praying|turning",
+          "pose": "idle|walking|pointing|scared|running|praying|floating",
           "action": "specific visual action matching this narration moment",
           "motion": "none|bob|walkAcross|sway|shake|fadeIn|slideInLeft|slideInRight",
           "x": 0.5,
@@ -478,41 +513,67 @@ Output JSON shape:
       audioPart = { inline_data: { mime_type: mimeType, data: audioBase64 } };
     }
 
-    const res = await fetchWithRetry(
-      geminiEndpoint(textModel),
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: prompt }, audioPart]
-            }
-          ],
-          generationConfig: {
-            temperature: 0.25,
-            responseMimeType: "application/json"
-          }
-        })
-      },
-      { retries: 2, timeoutMs: 120_000 }
-    );
+    const candidateModels = [textModel];
+    if (!candidateModels.includes("gemini-3.5-flash-lite")) {
+      candidateModels.push("gemini-3.5-flash-lite");
+    }
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const errMsg = data?.error?.message || `Gemini audio analysis failed (HTTP ${res.status}).`;
-      const err = new Error(errMsg);
-      err.httpStatus = res.status;
-      throw err;
+    let lastErr = null;
+    let data = null;
+    let usedModel = textModel;
+    for (const modelName of candidateModels) {
+      const res = await fetchWithRetry(
+        geminiEndpoint(modelName),
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [{ text: prompt }, audioPart]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.25,
+              responseMimeType: "application/json"
+            }
+          })
+        },
+        { retries: 2, timeoutMs: 120_000 }
+      );
+
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        data = json;
+        usedModel = modelName;
+        lastErr = null;
+        break;
+      }
+
+      const errMsg = json?.error?.message || `Gemini audio analysis failed (HTTP ${res.status}).`;
+      lastErr = new Error(errMsg);
+      lastErr.httpStatus = res.status;
+
+      // Retry seamlessly with gemini-3.5-flash-lite if configured model is deprecated/removed for this key
+      if (res.status === 404 || /no longer available|not found|deprecated/i.test(errMsg)) {
+        continue;
+      }
+      throw lastErr;
+    }
+
+    if (lastErr || !data) {
+      throw lastErr || new Error("Gemini audio analysis failed.");
     }
 
     const rawText = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
     const parsed = parseJsonLoose(rawText);
-    return normalizeStoryTimestamps(parsed, audioDurationSec, maxScenes);
+    const normalized = normalizeStoryTimestamps(parsed, audioDurationSec, maxScenes);
+    normalized.textModelUsed = usedModel;
+    return normalized;
   } finally {
     if (uploadedFile?.name) {
       await deleteGeminiFile(uploadedFile.name, apiKey);
@@ -782,8 +843,31 @@ function buildEffectFilter(effect) {
   }
 }
 
+function buildOverlayMotionExpr(scene, dur) {
+  const firstMotion = scene?.characters?.[0]?.motion || "bob";
+  const d = Math.max(0.5, dur).toFixed(3);
+  switch (firstMotion) {
+    case "walkAcross":
+      return { x: `-120+240*(t/${d})`, y: `abs(sin(t*7))*-10` };
+    case "slideInLeft":
+      return { x: `if(lt(t,1.1),-260*(1-t/1.1),0)`, y: `sin(t*3.2)*8` };
+    case "slideInRight":
+      return { x: `if(lt(t,1.1),260*(1-t/1.1),0)`, y: `sin(t*3.2)*8` };
+    case "shake":
+      return { x: `sin(t*36)*7`, y: `cos(t*29)*5` };
+    case "sway":
+      return { x: `sin(t*2.1)*14`, y: `sin(t*3.0)*8` };
+    case "none":
+      return { x: `0`, y: `0` };
+    case "bob":
+    default:
+      return { x: `sin(t*1.2)*8`, y: `sin(t*2.8)*12` };
+  }
+}
+
 export async function renderSceneClip({
   imagePath,
+  fgPaths = null,
   scene,
   outClipPath,
   jobDir,
@@ -795,14 +879,7 @@ export async function renderSceneClip({
   const frames = Math.max(12, Math.round(dur * fps));
   const fadeDur = Math.min(0.32, Math.max(0.12, dur * 0.14));
 
-  const filters = [
-    // Oversample slightly above 1080x1920 so zoompan motion stays sharp without huge RAM usage
-    "scale=1240:2204:force_original_aspect_ratio=increase",
-    "crop=1240:2204",
-    "setsar=1",
-    buildZoompanFilter(scene.camera, frames, fps),
-    `trim=duration=${dur.toFixed(3)}`,
-    "setpts=PTS-STARTPTS",
+  const postFilters = [
     buildMoodFilter(scene.mood),
     buildEffectFilter(scene.effect)
   ];
@@ -810,8 +887,8 @@ export async function renderSceneClip({
   // Smooth transitions without losing exact duration
   if (scene.transition !== "cut") {
     const fadeOutStart = Math.max(0, dur - fadeDur);
-    filters.push(`fade=t=in:st=0:d=${fadeDur.toFixed(3)}`);
-    filters.push(`fade=t=out:st=${fadeOutStart.toFixed(3)}:d=${fadeDur.toFixed(3)}`);
+    postFilters.push(`fade=t=in:st=0:d=${fadeDur.toFixed(3)}`);
+    postFilters.push(`fade=t=out:st=${fadeOutStart.toFixed(3)}:d=${fadeDur.toFixed(3)}`);
   }
 
   let assRel = null;
@@ -819,15 +896,55 @@ export async function renderSceneClip({
     assRel = `sub_${scene.index}.ass`;
     const wrote = writeSceneAssFile(path.join(jobDir, assRel), scene.caption, dur, "Noto Sans Devanagari");
     if (wrote) {
-      filters.push(`ass=${assRel}`);
+      postFilters.push(`ass=${assRel}`);
     }
   }
+  postFilters.push("format=yuv420p");
 
-  filters.push("format=yuv420p");
+  const hasLayeredFg = Array.isArray(fgPaths) && fgPaths.length === 2 && fs.existsSync(fgPaths[0]) && fs.existsSync(fgPaths[1]);
 
-  await runProcess(
-    "ffmpeg",
-    [
+  let ffmpegArgs;
+  if (hasLayeredFg) {
+    const mot = buildOverlayMotionExpr(scene, dur);
+    const bgChain = `[0:v]scale=1240:2204:force_original_aspect_ratio=increase,crop=1240:2204,setsar=1,${buildZoompanFilter(scene.camera, frames, fps)},trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS[bg]`;
+    const filterComplex = [
+      bgChain,
+      `[bg][1:v]overlay=x='${mot.x}':y='${mot.y}':eval=frame:enable='lt(mod(t,0.72),0.36)'[tmp1]`,
+      `[tmp1][2:v]overlay=x='${mot.x}':y='${mot.y}':eval=frame:enable='gte(mod(t,0.72),0.36)'[comp]`,
+      `[comp]${postFilters.join(",")}[vout]`
+    ].join(";");
+
+    ffmpegArgs = [
+      "-y",
+      "-hide_banner",
+      "-loglevel", "error",
+      "-i", path.basename(imagePath),
+      "-loop", "1", "-t", dur.toFixed(3), "-i", path.basename(fgPaths[0]),
+      "-loop", "1", "-t", dur.toFixed(3), "-i", path.basename(fgPaths[1]),
+      "-filter_complex", filterComplex,
+      "-map", "[vout]",
+      "-r", String(fps),
+      "-frames:v", String(frames),
+      "-an",
+      "-c:v", "libx264",
+      "-preset", "veryfast",
+      "-crf", "24",
+      "-tune", "animation",
+      "-threads", "2",
+      "-pix_fmt", "yuv420p",
+      path.basename(outClipPath)
+    ];
+  } else {
+    const filters = [
+      "scale=1240:2204:force_original_aspect_ratio=increase",
+      "crop=1240:2204",
+      "setsar=1",
+      buildZoompanFilter(scene.camera, frames, fps),
+      `trim=duration=${dur.toFixed(3)}`,
+      "setpts=PTS-STARTPTS",
+      ...postFilters
+    ];
+    ffmpegArgs = [
       "-y",
       "-hide_banner",
       "-loglevel", "error",
@@ -843,9 +960,10 @@ export async function renderSceneClip({
       "-threads", "2",
       "-pix_fmt", "yuv420p",
       path.basename(outClipPath)
-    ],
-    { cwd: jobDir, timeoutMs: 120_000 }
-  );
+    ];
+  }
+
+  await runProcess("ffmpeg", ffmpegArgs, { cwd: jobDir, timeoutMs: 120_000 });
 
   if (assRel) {
     await fsp.unlink(path.join(jobDir, assRel)).catch(() => {});
@@ -871,7 +989,9 @@ export async function renderAnimatedVideoMp4({
   // Step 1: Render each animated scene clip independently (low RAM on Render Free)
   for (let i = 0; i < total; i++) {
     const scene = story.scenes[i];
-    const imagePath = sceneImages[i];
+    const asset = sceneImages[i];
+    const imagePath = typeof asset === "string" ? asset : asset?.bgPngPath;
+    const fgPaths = typeof asset === "string" ? null : asset?.fgPaths || null;
     if (!imagePath || !fs.existsSync(imagePath)) {
       throw new Error(`Missing generated image for scene ${i + 1}.`);
     }
@@ -882,11 +1002,12 @@ export async function renderAnimatedVideoMp4({
         phase: "animation",
         sceneIndex: i,
         sceneCount: total,
-        message: `Animating scene ${i + 1}/${total} (${scene.camera}, ${scene.mood})...`
+        message: `Animating scene ${i + 1}/${total} (${scene.locationType || "scene"}, ${scene.camera}${fgPaths ? ", animated characters" : ""})...`
       });
     }
     await renderSceneClip({
       imagePath,
+      fgPaths,
       scene,
       outClipPath: clipPath,
       jobDir,

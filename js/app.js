@@ -2295,9 +2295,12 @@
     } else {
       els.avBackendBadge.textContent = "MP4 Ready";
       els.avBackendBadge.className = "badge badge-success";
-      const subNote = aiHealth.devanagariFontAvailable ? "Devanagari captions ready" : "Captions skipped (no Hindi font)";
+      const subNote = aiHealth.devanagariFontAvailable ? "Devanagari captions ready" : "Captions skipped";
+      const artNote = aiHealth.rsvgAvailable
+        ? "Free 2D Indian Cartoon Engine ready (auto-fallback, zero billing)"
+        : `Image model: ${aiHealth.imageModel}`;
       els.avBackendMsg.textContent =
-        `Connected (${aiHealth.textModel} + ${aiHealth.imageModel} + FFmpeg) • ${subNote} • max ${aiHealth.maxUploadMb || 50} MB.`;
+        `Connected (${aiHealth.textModel} + FFmpeg) • ${artNote} • ${subNote} • max ${aiHealth.maxUploadMb || 50} MB.`;
     }
 
     const canStart = Boolean(videoReady && hasLocalAudio && !videoJobBusy);
@@ -2378,6 +2381,7 @@
         `${job.output.width}×${job.output.height}`,
         `${dur}s (audio ${audDur}s)`,
         `${sizeMb} MB`,
+        job.output.visualEngine === "local_cartoon" ? "Free 2D Cartoon Engine" : "Gemini Image AI",
         `${job.output.videoCodec || "h264"} / ${job.output.audioCodec || "aac"}`,
         job.output.musicIncluded ? "With soft BG music" : "Original audio only"
       ];

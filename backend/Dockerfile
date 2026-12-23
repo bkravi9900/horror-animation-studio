@@ -4,9 +4,10 @@ ENV NODE_ENV=production \
     PORT=8080 \
     JOBS_DIR=/tmp/horror-studio-jobs
 
-# Install FFmpeg (with libass for Hindi Devanagari subtitles) + Noto Devanagari fonts
+# Install FFmpeg (with libass for Hindi Devanagari subtitles), librsvg (free 2D SVG cartoon renderer), and Noto Devanagari fonts
 RUN apk add --no-cache \
       ffmpeg \
+      librsvg \
       fontconfig \
       font-noto-devanagari \
       font-noto \
@@ -21,7 +22,7 @@ RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit
     && npm cache clean --force
 
 # Copy application source
-COPY server.js video-pipeline.js ./
+COPY server.js video-pipeline.js cartoon-renderer.js ./
 
 # Writable jobs directory + non-root node user
 RUN mkdir -p "${JOBS_DIR}" \

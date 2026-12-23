@@ -19,9 +19,11 @@ services:
       - key: ALLOWED_ORIGINS
         value: https://bkravi9900.github.io
       - key: GEMINI_TEXT_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: GEMINI_IMAGE_MODEL
         value: gemini-2.5-flash-image
+      - key: IMAGE_PROVIDER
+        value: auto
       - key: RATE_LIMIT_PER_MIN
         value: "20"
       - key: MAX_UPLOAD_MB
