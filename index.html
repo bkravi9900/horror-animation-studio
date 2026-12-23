@@ -132,8 +132,8 @@
                 <div class="field">
                   <label for="project-aspect-input">Frame Ratio</label>
                   <select id="project-aspect-input">
+                    <option value="9:16" selected>9:16 Portrait (Shorts / Reels)</option>
                     <option value="16:9">16:9 YouTube / Landscape</option>
-                    <option value="9:16">9:16 Reels / Shorts</option>
                   </select>
                 </div>
               </div>
@@ -261,6 +261,7 @@
             <p class="section-desc">Drag characters &amp; props with your finger or mouse, resize from the corner handle, and animate camera &amp; expressions.</p>
           </div>
           <div class="header-btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-aspect" title="Switch portrait / landscape">9:16 Portrait</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-add-scene">+ Add Scene</button>
           </div>
         </div>
@@ -271,8 +272,8 @@
           <!-- Stage Column -->
           <div class="card stage-card">
             <div class="stage-wrapper">
-              <div class="canvas-stage-box" id="editor-stage-box" data-aspect="16:9">
-                <canvas id="editor-canvas" width="960" height="540" aria-label="Interactive 2D cartoon scene canvas"></canvas>
+              <div class="canvas-stage-box" id="editor-stage-box" data-aspect="9:16">
+                <canvas id="editor-canvas" width="540" height="960" aria-label="Interactive 2D vertical cartoon scene canvas"></canvas>
               </div>
             </div>
 
@@ -351,15 +352,27 @@
 
             <!-- Dock: Backgrounds -->
             <div class="dock-pane is-active" id="dock-bg">
+              <label for="quick-bg-upload" class="btn btn-primary btn-block file-btn" id="btn-scene-bg-upload">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16V4" />
+                  <path d="m7 9 5-5 5 5" />
+                  <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                </svg>
+                <span id="btn-scene-bg-upload-label">Upload Background for Scene 1</span>
+                <input type="file" id="quick-bg-upload" class="sr-only" accept=".png,.jpg,.jpeg,.webp,image/*" />
+              </label>
+
+              <div class="inline-actions" style="margin-top: 2px;">
+                <label class="checkbox-inline" style="gap: 8px;">
+                  <span>Solid Color:</span>
+                  <input type="color" id="scene-bg-color-input" value="#141824" class="color-inp" style="width: 44px; height: 32px; padding: 2px;" />
+                </label>
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-clear-scene-bg">Use Solid / No Image</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-open-bg-gen">Generate 2D BG</button>
+              </div>
+
               <div class="chip-row" id="bg-filter-chips"></div>
               <div class="backdrop-picker" id="editor-bg-picker"></div>
-              <div class="inline-actions">
-                <label class="btn btn-secondary btn-sm file-btn">
-                  Upload BG Image
-                  <input type="file" id="quick-bg-upload" class="sr-only" accept="image/*" />
-                </label>
-                <button type="button" class="btn btn-primary btn-sm" id="btn-open-bg-gen">Generate 2D BG</button>
-              </div>
             </div>
 
             <!-- Dock: Characters -->
@@ -772,8 +785,8 @@
         <h3 id="preview-modal-title">Sequence Preview</h3>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-close-preview">Close</button>
       </div>
-      <div class="canvas-stage-box preview-stage-box" id="preview-stage-box" data-aspect="16:9">
-        <canvas id="preview-canvas" width="960" height="540"></canvas>
+      <div class="canvas-stage-box preview-stage-box" id="preview-stage-box" data-aspect="9:16">
+        <canvas id="preview-canvas" width="540" height="960"></canvas>
       </div>
       <div class="preview-progress-track">
         <div class="preview-progress-fill" id="preview-progress-fill"></div>

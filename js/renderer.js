@@ -72,7 +72,9 @@
   }
 
   function getLayerBounds(layer, w, h) {
-    const baseSize = layer.kind === "character" ? Math.min(w, h) * 0.42 : Math.min(w, h) * 0.24;
+    const baseSize = layer.kind === "character"
+      ? Math.min(w * 0.56, h * 0.44)
+      : Math.min(w * 0.30, h * 0.24);
     const s = Number(layer.scale) || 1;
     const bw = baseSize * (layer.kind === "character" ? 0.78 : 1.0) * s;
     const bh = baseSize * s;
@@ -301,16 +303,25 @@
     ctx.scale(cam.scale, cam.scale);
     ctx.translate(-w / 2, -h / 2);
 
-    // Background
-    const bgDef = backgrounds.find((b) => b.id === scene.backgroundId) || backgrounds[0];
-    if (bgDef) {
-      const entry = imgCache.get(bgDef.id) || (bgDef.src ? getCachedImage(bgDef.src) : null);
+    // Background (no forced default horror preset fallback)
+    const bgDef = scene.backgroundId && scene.backgroundId !== "solid"
+      ? backgrounds.find((b) => b.id === scene.backgroundId)
+      : null;
+    if (bgDef && bgDef.src) {
+      const entry = imgCache.get(bgDef.id) || getCachedImage(bgDef.src);
       if (entry && entry.loaded) {
         drawCover(ctx, entry.img, w, h);
       } else {
-        ctx.fillStyle = "#181b24";
+        ctx.fillStyle = scene.bgColor || "#141824";
         ctx.fillRect(0, 0, w, h);
       }
+    } else {
+      const baseHex = scene.bgColor || "#141824";
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, baseHex);
+      grad.addColorStop(1, "#090b10");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
     }
 
     // Sorted layers
@@ -334,8 +345,10 @@
             if (entry && entry.loaded) {
               const iw = entry.img.naturalWidth || 1;
               const ih = entry.img.naturalHeight || 1;
-              const fit = bounds.bh / ih;
-              ctx.drawImage(entry.img, -(iw * fit) / 2, -bounds.bh / 2, iw * fit, bounds.bh);
+              const fit = Math.min((bounds.bw * 1.35) / iw, bounds.bh / ih);
+              const dw = iw * fit;
+              const dh = ih * fit;
+              ctx.drawImage(entry.img, -dw / 2, -dh / 2, dw, dh);
             }
           } else if (ch.dna && global.CartoonAssets) {
             const rigScale = bounds.bh / 260;

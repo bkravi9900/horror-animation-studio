@@ -38,7 +38,8 @@
       activeProjectId: projectId,
       activeSceneIndex: 0,
       selectedLayerId: null,
-      bgFilter: "Indian Cartoon",
+      migratedTo916v1: true,
+      bgFilter: "All",
       propFilter: "All",
       customBackgrounds: [], // { id, name, category: 'Custom', mediaId }
       customProps: [],       // { id, name, category, mediaId }
@@ -48,7 +49,7 @@
           id: projectId,
           title: "Haveli Ka Darwaza",
           genre: "Indian Cartoon Horror",
-          aspect: "16:9",
+          aspect: "9:16",
           notes: "Late night in the village, the old haveli door opens by itself.",
           updatedAt: Date.now(),
           audio: null,
@@ -252,6 +253,16 @@
           if (!parsed.projects.some((p) => p.id === parsed.activeProjectId)) {
             parsed.activeProjectId = parsed.projects[0].id;
           }
+          if (!parsed.migratedTo916v1) {
+            const active = parsed.projects.find((p) => p.id === parsed.activeProjectId) || parsed.projects[0];
+            if (active) active.aspect = "9:16";
+            parsed.migratedTo916v1 = true;
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+            } catch (_e) {
+              // Keep in memory if quota full
+            }
+          }
           return parsed;
         }
       }
@@ -396,6 +407,10 @@
     bgFilterChips: document.getElementById("bg-filter-chips"),
     editorBgPicker: document.getElementById("editor-bg-picker"),
     quickBgUpload: document.getElementById("quick-bg-upload"),
+    btnSceneBgUploadLabel: document.getElementById("btn-scene-bg-upload-label"),
+    sceneBgColorInput: document.getElementById("scene-bg-color-input"),
+    btnClearSceneBg: document.getElementById("btn-clear-scene-bg"),
+    btnToggleAspect: document.getElementById("btn-toggle-aspect"),
     btnOpenBgGen: document.getElementById("btn-open-bg-gen"),
     editorCharTray: document.getElementById("editor-char-tray"),
     btnGotoCharLib: document.getElementById("btn-goto-char-lib"),
@@ -577,10 +592,11 @@
       id: uid("scn"),
       title: `Scene ${num}`,
       duration: 4,
-      backgroundId: "ind_veranda",
+      backgroundId: "solid",
+      bgColor: "#141824",
       camera: "zoomIn",
       mood: "neutral",
-      effect: "fog",
+      effect: "none",
       transition: "fade",
       caption: "",
       layers: []
@@ -844,8 +860,16 @@
   function renderEditorDock() {
     const scene = getActiveScene();
 
-    // Background filters & picker
-    const bgCats = ["All", "Indian Cartoon", "Custom", "Classic Horror"];
+    // Per-scene background upload label & solid color sync
+    if (els.btnSceneBgUploadLabel) {
+      els.btnSceneBgUploadLabel.textContent = `Upload Background for Scene ${state.activeSceneIndex + 1}`;
+    }
+    if (els.sceneBgColorInput) {
+      els.sceneBgColorInput.value = scene.bgColor || "#141824";
+    }
+
+    // Background filters & picker (Custom first, no forced default horror preset)
+    const bgCats = ["Custom", "All", "Indian Cartoon", "Classic Horror"];
     els.bgFilterChips.innerHTML = bgCats
       .map((c) => `<button type="button" class="chip ${state.bgFilter === c ? "is-active" : ""}" data-bg-filter="${c}">${c}</button>`)
       .join("");
@@ -860,7 +884,7 @@
           </button>`
           )
           .join("")
-      : `<p class="hint-text">No backgrounds in this category yet. Upload or generate one below.</p>`;
+      : `<p class="hint-text">No custom backgrounds yet. Tap "Upload Background for Scene ${state.activeSceneIndex + 1}" above or choose another filter.</p>`;
 
     // Characters tray
     els.editorCharTray.innerHTML = state.characters
@@ -904,6 +928,10 @@
 
   function renderEditor() {
     const proj = getActiveProject();
+    if (els.btnToggleAspect) {
+      els.btnToggleAspect.textContent = proj.aspect === "9:16" ? "9:16 Portrait" : "16:9 Wide";
+    }
+    els.activeProjectLabel.textContent = `${proj.title} • ${proj.aspect}`;
     els.editorSceneStrip.innerHTML = proj.scenes
       .map(
         (s, idx) => `
@@ -1408,12 +1436,15 @@
     els.sbSummaryDuration.textContent = `${total}s total`;
     els.sbSummaryAudio.textContent = proj.audio ? `Audio: ${proj.audio.name}` : "No audio attached";
 
+    const sbW = proj.aspect === "9:16" ? 270 : 480;
+    const sbH = proj.aspect === "9:16" ? 480 : 270;
+
     els.storyboardGrid.innerHTML = proj.scenes
       .map(
         (s, idx) => `
         <article class="sb-card" data-sb-edit="${idx}">
-          <div class="sb-thumb">
-            <canvas width="480" height="270" data-sb-canvas="${idx}"></canvas>
+          <div class="sb-thumb" data-aspect="${proj.aspect}">
+            <canvas width="${sbW}" height="${sbH}" data-sb-canvas="${idx}"></canvas>
             <span class="sb-thumb-num">SCENE ${idx + 1}</span>
             <span class="sb-thumb-dur">${Number(s.duration) || 4}s</span>
           </div>
@@ -1435,11 +1466,13 @@
       const c = els.storyboardGrid.querySelector(`canvas[data-sb-canvas="${idx}"]`);
       if (!c) return;
       const ctx = c.getContext("2d");
-      R.renderSceneFrame(ctx, 480, 270, s, { ...getRenderContext(null), time: 0, animateMotion: false });
-      const bg = getAllBackgrounds().find((b) => b.id === s.backgroundId);
+      R.renderSceneFrame(ctx, sbW, sbH, s, { ...getRenderContext(null), time: 0, animateMotion: false });
+      const bg = s.backgroundId && s.backgroundId !== "solid"
+        ? getAllBackgrounds().find((b) => b.id === s.backgroundId)
+        : null;
       if (bg && bg.src) {
         R.ensureImageReady(bg.id, bg.src).then(() => {
-          R.renderSceneFrame(ctx, 480, 270, s, { ...getRenderContext(null), time: 0, animateMotion: false });
+          R.renderSceneFrame(ctx, sbW, sbH, s, { ...getRenderContext(null), time: 0, animateMotion: false });
         });
       }
     });
@@ -1615,10 +1648,11 @@
             id: uid("scn"),
             title: "Opening Shot",
             duration: 5,
-            backgroundId: "ind_village",
+            backgroundId: "solid",
+            bgColor: "#141824",
             camera: "zoomIn",
-            mood: "nightBlue",
-            effect: "fog",
+            mood: "neutral",
+            effect: "none",
             transition: "fade",
             caption: "",
             layers: []
@@ -1868,6 +1902,29 @@
     els.quickBgUpload.addEventListener("change", (e) => {
       if (e.target.files[0]) handleUploadBackground(e.target.files[0], "");
       e.target.value = "";
+    });
+    els.btnToggleAspect.addEventListener("click", () => {
+      const proj = getActiveProject();
+      proj.aspect = proj.aspect === "9:16" ? "16:9" : "9:16";
+      saveState();
+      renderAll();
+      showBanner(`Switched "${proj.title}" to ${proj.aspect === "9:16" ? "9:16 Portrait (Shorts/Reels)" : "16:9 Landscape"}.`, "success");
+    });
+    els.sceneBgColorInput.addEventListener("input", () => {
+      const sc = getActiveScene();
+      sc.bgColor = els.sceneBgColorInput.value;
+      if (sc.backgroundId !== "solid") sc.backgroundId = "solid";
+      saveState();
+      renderEditorCanvas(0);
+    });
+    els.btnClearSceneBg.addEventListener("click", () => {
+      const sc = getActiveScene();
+      sc.backgroundId = "solid";
+      sc.bgColor = els.sceneBgColorInput.value || "#141824";
+      saveState();
+      renderEditorDock();
+      renderEditorCanvas(0);
+      showBanner(`Scene ${state.activeSceneIndex + 1} switched to solid color background.`, "success");
     });
     els.btnOpenBgGen.addEventListener("click", () => { switchTab("library"); switchLibrarySubtab("bgs"); });
     els.quickCharUpload.addEventListener("change", (e) => {
