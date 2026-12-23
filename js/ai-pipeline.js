@@ -5,12 +5,14 @@
   "use strict";
 
   const BACKEND_URL_KEY = "horror_studio_ai_backend_url";
+  const DEFAULT_BACKEND_URL = "https://horror-animation-studio-api.onrender.com";
 
   function getBackendUrl() {
     try {
-      return (localStorage.getItem(BACKEND_URL_KEY) || "").trim().replace(/\/+$/, "");
+      const saved = (localStorage.getItem(BACKEND_URL_KEY) || "").trim().replace(/\/+$/, "");
+      return saved || DEFAULT_BACKEND_URL;
     } catch (_err) {
-      return "";
+      return DEFAULT_BACKEND_URL;
     }
   }
 
@@ -22,12 +24,16 @@
     } catch (_err) {
       // ignore storage errors
     }
-    return clean;
+    return clean || DEFAULT_BACKEND_URL;
+  }
+
+  function resetBackendUrl() {
+    return setBackendUrl("");
   }
 
   function validateBackendUrl(raw) {
     const clean = String(raw || "").trim().replace(/\/+$/, "");
-    if (!clean) throw new Error("Enter your backend HTTPS URL first (e.g., https://your-service.run.app).");
+    if (!clean) throw new Error("Enter your backend HTTPS URL first (e.g., https://horror-animation-studio-api.onrender.com).");
     const u = new URL(clean);
     if (!["https:", "http:"].includes(u.protocol)) {
       throw new Error("Backend URL must start with https:// (or http://localhost for local testing).");
@@ -36,19 +42,33 @@
   }
 
   async function checkHealth(url) {
-    const base = validateBackendUrl(url);
-    const res = await fetch(`${base}/api/health`, { method: "GET" });
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data || !data.ok) {
-      throw new Error((data && data.error) || `Backend returned HTTP ${res.status}.`);
+    const base = validateBackendUrl(url || getBackendUrl());
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 65000) : null;
+    try {
+      const res = await fetch(`${base}/api/health`, {
+        method: "GET",
+        signal: controller ? controller.signal : undefined
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || `Backend returned HTTP ${res.status}.`);
+      }
+      return {
+        url: base,
+        aiConfigured: Boolean(data.aiConfigured),
+        capabilities: data.capabilities || {},
+        textModel: data.textModel || "",
+        imageModel: data.imageModel || ""
+      };
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Health check timed out after 65s. If Render Free is waking up, tap Check Connection again.");
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    return {
-      url: base,
-      aiConfigured: Boolean(data.aiConfigured),
-      capabilities: data.capabilities || {},
-      textModel: data.textModel || "",
-      imageModel: data.imageModel || ""
-    };
   }
 
   async function analyzeAudio(backendUrl, audioBlob, fileName, title = "") {
@@ -111,8 +131,10 @@
   }
 
   global.StudioAIPipeline = {
+    DEFAULT_BACKEND_URL,
     getBackendUrl,
     setBackendUrl,
+    resetBackendUrl,
     validateBackendUrl,
     checkHealth,
     analyzeAudio,

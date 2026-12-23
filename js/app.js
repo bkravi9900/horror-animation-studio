@@ -2192,12 +2192,11 @@
       e.preventDefault();
       await checkAiBackendConnection(els.aiBackendUrlInput.value.trim());
     });
-    els.btnAiDisconnect.addEventListener("click", () => {
-      if (window.StudioAIPipeline) window.StudioAIPipeline.setBackendUrl("");
-      els.aiBackendUrlInput.value = "";
-      aiHealth = { connected: false, aiConfigured: false, url: "", capabilities: {} };
-      setFeedbackEl(els.aiConnectionMsg, "Backend URL cleared. AI generation is disabled.", "");
-      renderAiStudio();
+    els.btnAiDisconnect.addEventListener("click", async () => {
+      if (!window.StudioAIPipeline) return;
+      const def = window.StudioAIPipeline.resetBackendUrl();
+      els.aiBackendUrlInput.value = def;
+      await checkAiBackendConnection(def);
     });
     els.btnAiGotoAudio.addEventListener("click", () => switchTab("audio"));
     els.btnAiGenerate.addEventListener("click", runRealAiPipeline);
@@ -2218,7 +2217,7 @@
 
     if (aiHealth.connected && aiHealth.aiConfigured) {
       els.aiStatusBadge.textContent = "Backend Connected";
-      els.aiStatusBadge.className = "badge badge-accent";
+      els.aiStatusBadge.className = "badge badge-success";
     } else if (aiHealth.connected && !aiHealth.aiConfigured) {
       els.aiStatusBadge.textContent = "Server Missing API Key";
       els.aiStatusBadge.className = "badge";
@@ -2255,15 +2254,20 @@
 
   async function checkAiBackendConnection(rawUrl) {
     if (!window.StudioAIPipeline) return;
-    setFeedbackEl(els.aiConnectionMsg, "Checking backend /api/health...", "");
+    setFeedbackEl(els.aiConnectionMsg, "Checking /api/health... (Render Free may take up to ~60s to wake up.)", "");
     try {
       const info = await window.StudioAIPipeline.checkHealth(rawUrl);
       window.StudioAIPipeline.setBackendUrl(info.url);
       aiHealth = { connected: true, ...info };
       if (info.aiConfigured) {
-        setFeedbackEl(els.aiConnectionMsg, `Connected to ${info.url} (models: ${info.textModel}, ${info.imageModel}).`, "success");
+        const caps = Object.entries(info.capabilities || {}).filter(([, v]) => v).map(([k]) => k).join(", ");
+        setFeedbackEl(
+          els.aiConnectionMsg,
+          `Connected to ${info.url}. AI ready (${info.textModel}, ${info.imageModel})${caps ? ` — enabled: ${caps}.` : "."}`,
+          "success"
+        );
       } else {
-        setFeedbackEl(els.aiConnectionMsg, "Backend reachable, but GEMINI_API_KEY is not configured on the server yet.", "error");
+        setFeedbackEl(els.aiConnectionMsg, "Backend reachable, but GEMINI_API_KEY is not configured in Render environment variables yet.", "error");
       }
     } catch (err) {
       aiHealth = { connected: false, aiConfigured: false, url: "", capabilities: {} };
@@ -2432,6 +2436,9 @@
     hydrateActiveAudio();
     hydrateCustomMedia();
     renderAiStudio();
+    if (window.StudioAIPipeline && window.StudioAIPipeline.getBackendUrl()) {
+      checkAiBackendConnection(window.StudioAIPipeline.getBackendUrl());
+    }
   }
 
   init();

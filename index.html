@@ -746,21 +746,21 @@
             <h2 id="heading-ai">AI Audio-to-Animation Studio</h2>
             <p class="section-desc">Connect your secure AI backend to automatically transcribe Hindi MP3/WAV audio, break the story into 9:16 scenes, generate matching 2D Indian cartoon backgrounds &amp; characters, and sync your final video. <strong>No API keys are ever stored on GitHub Pages.</strong></p>
           </div>
-          <span class="badge" id="ai-status-badge">Backend Not Connected</span>
+          <span class="badge" id="ai-status-badge">Checking Backend...</span>
         </div>
 
         <div class="two-col-grid">
           <div class="card">
-            <h3 class="card-title">1. Connect Secure AI Backend</h3>
-            <p class="hint-text">Deploy <code>backend/server.js</code> to Google Cloud Run, Render, or Railway with <code>GEMINI_API_KEY</code> set as a server-side secret, then paste its HTTPS URL below.</p>
+            <h3 class="card-title">1. Connected Render AI Backend</h3>
+            <p class="hint-text">Connected securely over HTTPS. <code>GEMINI_API_KEY</code> stays strictly inside Render server environment variables.</p>
             <form id="ai-backend-form" class="form-stack" style="margin-top: 10px;" novalidate>
               <div class="field">
-                <label for="ai-backend-url-input">Backend HTTPS URL</label>
-                <input type="url" id="ai-backend-url-input" placeholder="https://your-ai-backend.run.app" inputmode="url" />
+                <label for="ai-backend-url-input">Backend API Base URL</label>
+                <input type="url" id="ai-backend-url-input" value="https://horror-animation-studio-api.onrender.com" placeholder="https://horror-animation-studio-api.onrender.com" inputmode="url" />
               </div>
               <div class="inline-actions">
                 <button type="submit" class="btn btn-primary btn-sm" id="btn-ai-check">Check Connection</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-ai-disconnect">Clear URL</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-ai-disconnect">Reset Default</button>
               </div>
             </form>
             <div id="ai-connection-msg" class="feedback-msg" role="status" hidden></div>
