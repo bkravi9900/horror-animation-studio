@@ -1,0 +1,28 @@
+# Render Blueprint for Horror Animation Studio AI Backend
+# Frontend remains hosted FREE on GitHub Pages: https://bkravi9900.github.io/horror-animation-studio/
+# All secrets (GEMINI_API_KEY) use `sync: false` and are entered securely in Render Dashboard — NEVER committed here.
+
+services:
+  - type: web
+    name: horror-animation-studio-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: https://bkravi9900.github.io
+      - key: GEMINI_TEXT_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_IMAGE_MODEL
+        value: gemini-2.5-flash-image
+      - key: RATE_LIMIT_PER_MIN
+        value: "20"
+      - key: GEMINI_API_KEY
+        sync: false

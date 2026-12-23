@@ -1,25 +1,24 @@
-# Horror Animation Studio — AI Backend Proxy
+# Horror Animation Studio — AI Backend Proxy (Render + GitHub Pages)
 
-GitHub Pages hosts only static frontend files, so secret AI API keys **must not** be placed inside `js/*.js`.
+The frontend stays hosted **free on GitHub Pages** (`https://bkravi9900.github.io/horror-animation-studio/`).
+This containerized Node.js backend runs on **Render** (`render.yaml` at repository root) so `GEMINI_API_KEY` stays strictly server-side and is **never** exposed in frontend code.
 
-This lightweight Express backend keeps `GEMINI_API_KEY` strictly on the server and exposes:
-- `GET /api/health` — checks connection & enabled capabilities (never exposes secrets)
-- `POST /api/analyze-audio` — Hindi MP3/WAV transcription, speaker detection, dialogue/narration tagging, and `9:16` scene-by-scene JSON breakdown via Gemini
-- `POST /api/generate-background` — consistent `9:16` 2D Indian cartoon background via Imagen
-- `POST /api/generate-character` — full-body character illustration on solid white backdrop for transparent cutout
+## Active Models (December 2026)
+- **Hindi Audio Transcription, Speakers & Scene Breakdown:** `gemini-2.5-flash` (`generateContent`)
+- **`9:16` 2D Indian Cartoon Backgrounds & Characters:** `gemini-2.5-flash-image` (`generateContent` with `responseModalities: ["IMAGE"]` and `imageConfig.aspectRatio`)
+  *(Note: Imagen 3 and Imagen 4 endpoints were shut down on August 17, 2026.)*
 
-## Local Run
+## One-Click Render Deployment (Free Plan)
+1. Sign in to [Render](https://dashboard.render.com/) with GitHub.
+2. Click **New → Blueprint** and select **`bkravi9900/horror-animation-studio`**.
+3. Render automatically detects root **`render.yaml`** (`plan: free`, `region: singapore`, `runtime: docker`, `rootDir: backend`).
+4. When prompted for **`GEMINI_API_KEY`**, paste your key from [Google AI Studio](https://aistudio.google.com/apikey) (`sync: false` keeps it out of Git).
+5. Wait for the build and health check (`/api/health`) to turn **Live**, then copy your `https://horror-animation-studio-api.onrender.com` URL.
+6. Open your GitHub Pages app → **AI** tab → paste that HTTPS URL → tap **Check Connection**.
+
+## Local Docker Test
 ```bash
 cd backend
-npm install
-cp .env.example .env
-# Add GEMINI_API_KEY inside .env (never commit .env)
-npm start
+docker build -t horror-studio-api .
+docker run --rm -p 8080:8080 -e GEMINI_API_KEY=your_key_here horror-studio-api
 ```
-
-## Cloud Hosting Options
-Deploy this `backend/` folder to any HTTPS Node.js host with `GEMINI_API_KEY` set as a server secret:
-- **Google Cloud Run** (free tier / Starter Tier)
-- **Render** / **Railway** / **Fly.io**
-
-Then paste your backend HTTPS URL (for example `https://your-service.run.app`) into the **AI Studio** tab of the web app and tap **Check Connection**.
