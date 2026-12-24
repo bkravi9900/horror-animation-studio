@@ -35,8 +35,8 @@ const PORT = Number(process.env.PORT) || 8080;
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
 const GEMINI_TEXT_MODEL = (process.env.GEMINI_TEXT_MODEL || "gemini-3.5-flash-lite").trim();
 const GEMINI_IMAGE_MODEL = (process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image").trim();
-// "auto" tries Gemini image once if available and seamlessly falls back to free local 2D Indian cartoon engine on quota/billing limit.
-const IMAGE_PROVIDER = (process.env.IMAGE_PROVIDER || "auto").trim().toLowerCase();
+// "local_cartoon" uses the free built-in 2D Indian cartoon engine with zero paid image API calls. Override via env var ("auto" or "gemini").
+const IMAGE_PROVIDER = (process.env.IMAGE_PROVIDER || "local_cartoon").trim().toLowerCase();
 const RATE_LIMIT_PER_MIN = Math.max(1, Number(process.env.RATE_LIMIT_PER_MIN) || 20);
 const MAX_UPLOAD_MB = Math.max(10, Math.min(100, Number(process.env.MAX_UPLOAD_MB) || 50));
 const JOB_TTL_MS = Math.max(15 * 60_000, Number(process.env.JOB_TTL_MS) || 2 * 60 * 60_000);
@@ -515,7 +515,7 @@ async function runVideoJob(job) {
           const pct = 70 + Math.round(((sceneIndex || 0) / Math.max(1, sceneCount || 1)) * 18);
           setStage(job, "animation", "running", message, pct, message);
         } else if (phase === "videoRendering") {
-          setStage(job, "animation", "done", `Animated all ${story.scenes.length} scene clips (1080x1920 @ 24fps).`, 90, message);
+          setStage(job, "animation", "done", `Animated all ${story.scenes.length} scene clips (1080x1920 @ 18fps).`, 90, message);
           setStage(job, "videoRendering", "running", message, 92, message);
         }
       }
@@ -528,6 +528,7 @@ async function runVideoJob(job) {
       else if (item) {
         if (item.bgPngPath) cleanupPaths.push(item.bgPngPath);
         if (Array.isArray(item.fgPaths)) cleanupPaths.push(...item.fgPaths);
+        if (Array.isArray(item.composedFrames)) cleanupPaths.push(...item.composedFrames);
       }
     }
     await Promise.all([

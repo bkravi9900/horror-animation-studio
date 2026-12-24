@@ -613,34 +613,105 @@ export function buildCharactersLayerSvg(scene, characterMap, framePhase = 0) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">${items}</svg>`;
 }
 
+export function buildComposedSceneSvg(scene, characterMap, sceneIndex = 0, framePhase = 0) {
+  const loc = inferLocationType(scene);
+  const pal = getSkyPalette(scene?.mood || "nightBlue", loc, sceneIndex);
+  const rand = seededRand(hashStr(`${scene?.title || ""}_${loc}_${sceneIndex}`));
+  const placements = Array.isArray(scene?.characters) ? scene.characters : [];
+
+  const charItems = placements.map((p, idx) => {
+    const key = String(p?.name || "").trim().toLowerCase();
+    const charObj = characterMap.get(key) || { name: p?.name || `Char ${idx + 1}`, role: p?.role || "character" };
+    const cxBase = typeof p.x === "number" ? p.x : (placements.length === 1 ? 0.5 : 0.28 + idx * 0.42);
+    const cyBase = typeof p.y === "number" ? p.y : 0.67;
+    // Bake gentle alive motion between A/B frames so single-stream FFmpeg stays ultra-low RAM
+    const motion = String(p?.motion || "bob");
+    const dx = motion === "sway" ? (framePhase === 0 ? -12 : 12) : motion === "shake" ? (framePhase === 0 ? -6 : 6) : 0;
+    const dy = motion === "none" ? 0 : (framePhase === 0 ? -10 : 8);
+    const cx = Math.round(cxBase * 1080 + dx);
+    const cy = Math.round(cyBase * 1920 + dy);
+    const sc = (typeof p.scale === "number" ? Math.max(0.65, Math.min(1.45, p.scale)) : 1.0) * 1.48;
+    const flipX = placements.length > 1 && idx % 2 === 1 ? -1 : 1;
+    return `<g transform="translate(${cx},${cy}) scale(${(sc * flipX).toFixed(2)},${sc.toFixed(2)})">
+      ${drawCharacterSvg(charObj, p, framePhase)}
+    </g>`;
+  }).join("\n");
+
+  const rainLines = scene?.effect === "rain"
+    ? Array.from({ length: 42 }, (_, i) => {
+        const rainRand = seededRand(hashStr(`rain_${sceneIndex}_${i}_${framePhase}`));
+        const rx = Math.round(rainRand() * 1120);
+        const ry = Math.round(rainRand() * 1940);
+        const len = 58 + Math.round(rainRand() * 44);
+        const op = (0.16 + rainRand() * 0.22).toFixed(2);
+        return `<line x1="${rx}" y1="${ry}" x2="${rx - Math.round(len * 0.26)}" y2="${ry + len}" stroke="#bfd8f5" stroke-opacity="${op}" stroke-width="2" stroke-linecap="round"/>`;
+      }).join("\n")
+    : "";
+
+  const moodWash = scene?.mood === "crimson"
+    ? `<rect width="1080" height="1920" fill="#7a1118" opacity="0.10"/>`
+    : scene?.mood === "warmLamp"
+    ? `<rect width="1080" height="1920" fill="#d97b28" opacity="0.06"/>`
+    : scene?.mood === "sepia"
+    ? `<rect width="1080" height="1920" fill="#704e28" opacity="0.14"/>`
+    : scene?.mood === "storm"
+    ? `<rect width="1080" height="1920" fill="#0d1b33" opacity="0.12"/>`
+    : "";
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">
+    <defs>
+      <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${pal.top}"/>
+        <stop offset="48%" stop-color="${pal.mid}"/>
+        <stop offset="100%" stop-color="${pal.low}"/>
+      </linearGradient>
+      <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${pal.moonGlow}" stop-opacity="0.9"/>
+        <stop offset="100%" stop-color="${pal.moonGlow}" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#ffd478" stop-opacity="0.95"/>
+        <stop offset="55%" stop-color="#e58c34" stop-opacity="0.35"/>
+        <stop offset="100%" stop-color="#e58c34" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="templeGlow" cx="50%" cy="62%" r="55%">
+        <stop offset="0%" stop-color="#ffd27d" stop-opacity="0.95"/>
+        <stop offset="48%" stop-color="#d46326" stop-opacity="0.65"/>
+        <stop offset="100%" stop-color="#220c09" stop-opacity="0.96"/>
+      </radialGradient>
+      <radialGradient id="cineVig" cx="50%" cy="46%" r="68%">
+        <stop offset="52%" stop-color="#05070c" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#05070c" stop-opacity="0.58"/>
+      </radialGradient>
+    </defs>
+    ${drawBackgroundScene(scene, pal, rand, sceneIndex)}
+    ${charItems}
+    ${rainLines}
+    ${moodWash}
+    <rect width="1080" height="1920" fill="url(#cineVig)"/>
+  </svg>`;
+}
+
 export async function renderLocalCartoonSceneAssets({ scene, characterMap, jobDir, sceneIndex }) {
   const prefix = path.join(jobDir, `cartoon_s${String(sceneIndex).padStart(2, "0")}`);
-  const bgSvgPath = `${prefix}_bg.svg`;
-  const bgPngPath = `${prefix}_bg.png`;
-  const fgASvgPath = `${prefix}_fga.svg`;
-  const fgAPngPath = `${prefix}_fga.png`;
-  const fgBSvgPath = `${prefix}_fgb.svg`;
-  const fgBPngPath = `${prefix}_fgb.png`;
-
-  await fsp.writeFile(bgSvgPath, buildBackgroundSvg(scene, sceneIndex), "utf8");
-  await renderSvgToPng(bgSvgPath, bgPngPath, 1240, 2204);
-
   const hasChars = Array.isArray(scene?.characters) && scene.characters.length > 0;
-  let fgPaths = null;
+
+  // Render composed 1080x1920 frames directly via rsvg-convert (ultra-low RAM in FFmpeg on Render Free)
+  const svgAPath = `${prefix}_a.svg`;
+  const pngAPath = `${prefix}_a.png`;
+  await fsp.writeFile(svgAPath, buildComposedSceneSvg(scene, characterMap, sceneIndex, 0), "utf8");
+  await renderSvgToPng(svgAPath, pngAPath, 1080, 1920);
+  await fsp.unlink(svgAPath).catch(() => {});
+
+  const composedFrames = [pngAPath];
   if (hasChars) {
-    await fsp.writeFile(fgASvgPath, buildCharactersLayerSvg(scene, characterMap, 0), "utf8");
-    await fsp.writeFile(fgBSvgPath, buildCharactersLayerSvg(scene, characterMap, 1), "utf8");
-    await renderSvgToPng(fgASvgPath, fgAPngPath, 1080, 1920);
-    await renderSvgToPng(fgBSvgPath, fgBPngPath, 1080, 1920);
-    fgPaths = [fgAPngPath, fgBPngPath];
+    const svgBPath = `${prefix}_b.svg`;
+    const pngBPath = `${prefix}_b.png`;
+    await fsp.writeFile(svgBPath, buildComposedSceneSvg(scene, characterMap, sceneIndex, 1), "utf8");
+    await renderSvgToPng(svgBPath, pngBPath, 1080, 1920);
+    await fsp.unlink(svgBPath).catch(() => {});
+    composedFrames.push(pngBPath);
   }
 
-  // Cleanup SVGs immediately
-  await Promise.all([
-    fsp.unlink(bgSvgPath).catch(() => {}),
-    fsp.unlink(fgASvgPath).catch(() => {}),
-    fsp.unlink(fgBSvgPath).catch(() => {})
-  ]);
-
-  return { bgPngPath, fgPaths };
+  return { bgPngPath: pngAPath, fgPaths: null, composedFrames };
 }

@@ -158,22 +158,157 @@ function geminiEndpoint(model) {
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 }
 
-function parseJsonLoose(rawText) {
-  const clean = String(rawText || "").trim();
+function extractFirstJsonObject(text) {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escape) escape = false;
+      else if (ch === "\\") escape = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return text.slice(start);
+}
+
+function escapeControlCharsInsideStrings(input) {
+  let out = "";
+  let inString = false;
+  let escape = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    const code = input.charCodeAt(i);
+    if (inString) {
+      if (escape) {
+        out += ch;
+        escape = false;
+        continue;
+      }
+      if (ch === "\\") {
+        out += ch;
+        escape = true;
+        continue;
+      }
+      if (ch === '"') {
+        out += ch;
+        inString = false;
+        continue;
+      }
+      if (ch === "\n") { out += "\\n"; continue; }
+      if (ch === "\r") { out += "\\r"; continue; }
+      if (ch === "\t") { out += "\\t"; continue; }
+      if (code < 0x20) { out += " "; continue; }
+      out += ch;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    out += ch;
+  }
+  return out;
+}
+
+function quoteUnquotedKeysAndStripTrailingCommas(input) {
+  let out = "";
+  let inString = false;
+  let escape = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (inString) {
+      out += ch;
+      if (escape) escape = false;
+      else if (ch === "\\") escape = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    // Strip trailing comma immediately before '}' or ']'
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < input.length && /\s/.test(input[j])) j++;
+      if (input[j] === "}" || input[j] === "]") {
+        continue;
+      }
+    }
+    // Quote simple unquoted object property names after '{' or ','
+    if (ch === "{" || ch === ",") {
+      out += ch;
+      let j = i + 1;
+      while (j < input.length && /\s/.test(input[j])) j++;
+      const ws = input.slice(i + 1, j);
+      if (j < input.length && /[A-Za-z_]/.test(input[j])) {
+        let k = j;
+        while (k < input.length && /[A-Za-z0-9_]/.test(input[k])) k++;
+        let m = k;
+        while (m < input.length && /\s/.test(input[m])) m++;
+        if (input[m] === ":") {
+          const key = input.slice(j, k);
+          out += `${ws}"${key}"`;
+          i = k - 1;
+          continue;
+        }
+      }
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function formatJsonError(raw, err) {
+  const msg = String(err?.message || err || "Invalid JSON");
+  const posMatch = msg.match(/position\s+(\d+)/i);
+  if (!posMatch) return msg;
+  const pos = Number(posMatch[1]);
+  const snippet = raw.slice(Math.max(0, pos - 40), Math.min(raw.length, pos + 40)).replace(/\s+/g, " ");
+  return `${msg} (near: ${snippet})`;
+}
+
+export function parseJsonLoose(rawText) {
+  const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
   if (!clean) throw new Error("Gemini returned an empty response.");
+
+  // 1. Direct parse
   try {
     return JSON.parse(clean);
-  } catch (_err) {
-    const stripped = clean.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  } catch (directErr) {
+    // 2. Strip markdown code fences and isolate outer JSON object
+    const stripped = clean
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/i, "")
+      .trim();
     try {
       return JSON.parse(stripped);
     } catch (_err2) {
-      const start = stripped.indexOf("{");
-      const end = stripped.lastIndexOf("}");
-      if (start !== -1 && end > start) {
-        return JSON.parse(stripped.slice(start, end + 1));
+      const candidate = extractFirstJsonObject(stripped) || stripped;
+      try {
+        return JSON.parse(candidate);
+      } catch (_err3) {
+        // 3. Safe structural repairs only (never invents or drops story data)
+        const escaped = escapeControlCharsInsideStrings(candidate);
+        const repaired = quoteUnquotedKeysAndStripTrailingCommas(escaped);
+        try {
+          return JSON.parse(repaired);
+        } catch (finalErr) {
+          const err = new Error(`Gemini returned invalid storyboard JSON: ${formatJsonError(candidate, finalErr || directErr)}`);
+          err.isJsonParseError = true;
+          throw err;
+        }
       }
-      throw new Error("Gemini returned non-JSON storyboard output.");
     }
   }
 }
@@ -439,69 +574,110 @@ The EXACT audio duration is ${audioDurationSec.toFixed(2)} seconds.
 STRICT RULES:
 - Understand the ACTUAL Hindi narration, dialogue, characters, emotions, and story in this audio.
 - NEVER invent a different story. NEVER skip or omit important dialogue or events.
-- Return STRICT JSON only (no markdown fences, no commentary).
+- Return STRICT valid RFC 8259 JSON only (no markdown fences, no trailing commas, double-quote every key).
 - Transcribe the FULL Hindi audio accurately in Devanagari script with timestamps from 0 to ${audioDurationSec.toFixed(2)}.
-- Identify every distinct character appearing or mentioned in the story, with a locked, detailed English visual appearance description (age, hair, face, clothing colors, jewelry/bindi/glasses/mustache, horror traits if supernatural like chudail/ghost/witch) so they look IDENTICAL in every scene.
+- Identify every distinct character appearing in the story with a locked, concise visual design so they look identical across every scene.
 - Divide the ENTIRE audio from 0.0 to ${audioDurationSec.toFixed(2)} seconds into ${Math.max(2, Math.min(maxScenes, targetSceneCount))} sequential scenes (approx ${minSceneSec}–${maxSceneSec}s each) with NO gaps and NO overlaps. The last scene MUST end at ${audioDurationSec.toFixed(2)}.
-- Each scene MUST have a unique, story-accurate Indian 2D cartoon location/composition matching the narration at that exact timestamp. Do NOT repeat the exact same background or camera angle back-to-back.
-- For each scene, describe the exact character poses, facial expressions, physical actions, framing/camera angle, Indian props, lighting mood, atmosphere effect, camera movement, and transition.
+- Keep backgroundPrompt and action concise (under 18 words each) so the JSON stays compact and complete.
+- Never repeat the exact same background or camera angle back-to-back.`.trim();
 
-Output JSON shape:
-{
-  "title": "short story title matching the audio",
-  "language": "hi",
-  "musicMood": "eerie_drone|tense_temple|monsoon_night|whisper_silence",
-  "transcript": [
-    { "startSec": 0.0, "endSec": 4.2, "speaker": "Narrator", "type": "narration", "text": "exact Devanagari Hindi text" }
-  ],
-  "characters": [
-    {
-      "name": "character name (e.g. चुड़ैल, बहू, पुजारी)",
-      "role": "protagonist|entity|elder|villager|narrator",
-      "archetype": "chudail|pujari|woman_saree|woman_kurti|man_kurta|elder_woman|boy|shadow_entity",
-      "visualPrompt": "Detailed locked English 2D Indian cartoon visual design: age, hair, outfit style & exact colors, skin tone, distinctive traits",
-      "outfit": "kurti|kurta|saree|boy|hooded",
-      "skin": "#c98b5b",
-      "primary": "#2a6f6b",
-      "secondary": "#d9a23b",
-      "glasses": false,
-      "bindi": false,
-      "mustache": false
-    }
-  ],
-  "scenes": [
-    {
-      "title": "short scene title",
-      "locationType": "temple|village_lane|haveli|forest|kitchen|bedroom|veranda|courtyard|riverbank|road|tea_stall|cremation_ground",
-      "startSec": 0.0,
-      "endSec": 5.0,
-      "duration": 5.0,
-      "speaker": "Narrator",
-      "type": "narration",
-      "emotion": "suspense|fear|shock|sad|mysterious|calm",
-      "caption": "exact short Devanagari Hindi line spoken/narrated during this scene",
-      "cameraAngle": "wide low-angle establishing shot|medium shot|dramatic close-up|over-the-shoulder",
-      "backgroundPrompt": "Vivid English description of the 2D Indian cartoon vertical 9:16 setting, architecture, props, lighting, and atmosphere matching this exact narration beat",
-      "camera": "static|zoomIn|zoomOut|panLeft|panRight|dramaticPush|shake",
-      "mood": "neutral|nightBlue|warmLamp|crimson|storm|sepia",
-      "effect": "none|fog|rain|flicker|lightning|dust",
-      "transition": "fade|dip|cut",
-      "characters": [
-        {
-          "name": "must match a name from top-level characters array",
-          "expression": "neutral|scared|shocked|speaking|worried|suspicious|angry|eerie",
-          "pose": "idle|walking|pointing|scared|running|praying|floating",
-          "action": "specific visual action matching this narration moment",
-          "motion": "none|bob|walkAcross|sway|shake|fadeIn|slideInLeft|slideInRight",
-          "x": 0.5,
-          "y": 0.68,
-          "scale": 1.0
+  const STORY_RESPONSE_SCHEMA = {
+    type: "OBJECT",
+    properties: {
+      title: { type: "STRING" },
+      language: { type: "STRING" },
+      musicMood: { type: "STRING", enum: ["eerie_drone", "tense_temple", "monsoon_night", "whisper_silence"] },
+      transcript: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            startSec: { type: "NUMBER" },
+            endSec: { type: "NUMBER" },
+            speaker: { type: "STRING" },
+            type: { type: "STRING", enum: ["narration", "dialogue"] },
+            text: { type: "STRING" }
+          },
+          required: ["startSec", "endSec", "speaker", "type", "text"]
         }
-      ],
-      "props": ["prop_lantern"]
-    }
-  ]
-}`.trim();
+      },
+      characters: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            name: { type: "STRING" },
+            role: { type: "STRING" },
+            archetype: {
+              type: "STRING",
+              enum: ["chudail", "pujari", "woman_saree", "woman_kurti", "man_kurta", "elder_woman", "boy", "shadow_entity"]
+            },
+            visualPrompt: { type: "STRING" },
+            outfit: { type: "STRING", enum: ["kurti", "kurta", "saree", "boy", "hooded"] },
+            skin: { type: "STRING" },
+            primary: { type: "STRING" },
+            secondary: { type: "STRING" },
+            glasses: { type: "BOOLEAN" },
+            bindi: { type: "BOOLEAN" },
+            mustache: { type: "BOOLEAN" }
+          },
+          required: ["name", "role", "archetype", "visualPrompt", "outfit"]
+        }
+      },
+      scenes: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            title: { type: "STRING" },
+            locationType: {
+              type: "STRING",
+              enum: [
+                "temple", "village_lane", "haveli", "forest", "kitchen", "bedroom",
+                "veranda", "courtyard", "riverbank", "road", "tea_stall", "cremation_ground"
+              ]
+            },
+            startSec: { type: "NUMBER" },
+            endSec: { type: "NUMBER" },
+            duration: { type: "NUMBER" },
+            speaker: { type: "STRING" },
+            type: { type: "STRING", enum: ["narration", "dialogue"] },
+            emotion: { type: "STRING" },
+            caption: { type: "STRING" },
+            cameraAngle: { type: "STRING" },
+            backgroundPrompt: { type: "STRING" },
+            camera: { type: "STRING", enum: ["static", "zoomIn", "zoomOut", "panLeft", "panRight", "dramaticPush", "shake"] },
+            mood: { type: "STRING", enum: ["neutral", "nightBlue", "warmLamp", "crimson", "storm", "sepia"] },
+            effect: { type: "STRING", enum: ["none", "fog", "rain", "flicker", "lightning", "dust"] },
+            transition: { type: "STRING", enum: ["fade", "dip", "cut"] },
+            characters: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  name: { type: "STRING" },
+                  expression: { type: "STRING" },
+                  pose: { type: "STRING" },
+                  action: { type: "STRING" },
+                  motion: { type: "STRING" },
+                  x: { type: "NUMBER" },
+                  y: { type: "NUMBER" },
+                  scale: { type: "NUMBER" }
+                },
+                required: ["name", "expression", "pose", "motion"]
+              }
+            },
+            props: { type: "ARRAY", items: { type: "STRING" } }
+          },
+          required: [
+            "title", "locationType", "startSec", "endSec", "caption",
+            "backgroundPrompt", "camera", "mood", "effect", "transition", "characters"
+          ]
+        }
+      }
+    },
+    required: ["title", "language", "transcript", "characters", "scenes"]
+  };
 
   try {
     let audioPart;
@@ -519,61 +695,87 @@ Output JSON shape:
     }
 
     let lastErr = null;
-    let data = null;
-    let usedModel = textModel;
     for (const modelName of candidateModels) {
-      const res = await fetchWithRetry(
-        geminiEndpoint(modelName),
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey
+      let useSchema = true;
+      // Up to 2 controlled attempts for JSON formatting/truncation recovery
+      for (let jsonAttempt = 0; jsonAttempt < 2; jsonAttempt++) {
+        const retryNote = jsonAttempt > 0
+          ? `\n\nIMPORTANT RETRY: Your previous JSON output failed parsing (${String(lastErr?.message || "invalid JSON").slice(0, 160)}). Return ONLY compact, strictly valid RFC 8259 JSON matching the schema. Double-quote every key, escape internal quotes inside Hindi dialogue, no trailing commas, and keep scene descriptions short.`
+          : "";
+
+        const genConfig = {
+          temperature: jsonAttempt === 0 ? 0.2 : 0.1,
+          maxOutputTokens: 16384,
+          responseMimeType: "application/json"
+        };
+        if (useSchema) {
+          genConfig.responseSchema = STORY_RESPONSE_SCHEMA;
+        }
+
+        const res = await fetchWithRetry(
+          geminiEndpoint(modelName),
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey
+            },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: "user",
+                  parts: [{ text: prompt + retryNote }, audioPart]
+                }
+              ],
+              generationConfig: genConfig
+            })
           },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: "user",
-                parts: [{ text: prompt }, audioPart]
-              }
-            ],
-            generationConfig: {
-              temperature: 0.25,
-              responseMimeType: "application/json"
-            }
-          })
-        },
-        { retries: 2, timeoutMs: 120_000 }
-      );
+          { retries: 2, timeoutMs: 120_000 }
+        );
 
-      const json = await res.json().catch(() => ({}));
-      if (res.ok) {
-        data = json;
-        usedModel = modelName;
-        lastErr = null;
-        break;
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const errMsg = json?.error?.message || `Gemini audio analysis failed (HTTP ${res.status}).`;
+          lastErr = new Error(errMsg);
+          lastErr.httpStatus = res.status;
+
+          // If this model endpoint rejects responseSchema specifically, retry once without schema
+          if (useSchema && res.status === 400 && /schema|responseSchema|response_schema/i.test(errMsg)) {
+            useSchema = false;
+            jsonAttempt--;
+            continue;
+          }
+          // Retry seamlessly with gemini-3.5-flash-lite if configured model is deprecated/removed
+          if (res.status === 404 || /no longer available|not found|deprecated/i.test(errMsg)) {
+            break;
+          }
+          throw lastErr;
+        }
+
+        const candidate = json?.candidates?.[0];
+        const finishReason = candidate?.finishReason || "";
+        const rawText = (candidate?.content?.parts || []).map((p) => p.text || "").join("");
+
+        if (finishReason === "MAX_TOKENS") {
+          lastErr = new Error("Gemini storyboard response was truncated (MAX_TOKENS).");
+          if (jsonAttempt === 0) continue;
+          throw lastErr;
+        }
+
+        try {
+          const parsed = parseJsonLoose(rawText);
+          const normalized = normalizeStoryTimestamps(parsed, audioDurationSec, maxScenes);
+          normalized.textModelUsed = modelName;
+          return normalized;
+        } catch (parseErr) {
+          lastErr = parseErr;
+          if (jsonAttempt === 0) continue;
+          throw new Error(`${parseErr.message} (finishReason=${finishReason || "unknown"}, chars=${rawText.length})`);
+        }
       }
-
-      const errMsg = json?.error?.message || `Gemini audio analysis failed (HTTP ${res.status}).`;
-      lastErr = new Error(errMsg);
-      lastErr.httpStatus = res.status;
-
-      // Retry seamlessly with gemini-3.5-flash-lite if configured model is deprecated/removed for this key
-      if (res.status === 404 || /no longer available|not found|deprecated/i.test(errMsg)) {
-        continue;
-      }
-      throw lastErr;
     }
 
-    if (lastErr || !data) {
-      throw lastErr || new Error("Gemini audio analysis failed.");
-    }
-
-    const rawText = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-    const parsed = parseJsonLoose(rawText);
-    const normalized = normalizeStoryTimestamps(parsed, audioDurationSec, maxScenes);
-    normalized.textModelUsed = usedModel;
-    return normalized;
+    throw lastErr || new Error("Gemini audio analysis failed.");
   } finally {
     if (uploadedFile?.name) {
       await deleteGeminiFile(uploadedFile.name, apiKey);
@@ -865,24 +1067,70 @@ function buildOverlayMotionExpr(scene, dur) {
   }
 }
 
+function buildSingleStreamZoompan(camera, totalFrames, fps, segFrames = 1) {
+  const denom = Math.max(1, totalFrames - 1);
+  const progress = segFrames > 1
+    ? `min(1,(in*${segFrames}+on)/${denom})`
+    : `min(1,in/${denom})`;
+  const f = segFrames > 1 ? `(in*${segFrames}+on)` : `in`;
+  switch (camera) {
+    case "zoomOut":
+      return `zoompan=z='1.10-0.09*${progress}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${segFrames}:s=1080x1920:fps=${fps}`;
+    case "panLeft":
+      return `zoompan=z='1.08':x='(iw-iw/zoom)*(1-${progress})':y='ih/2-(ih/zoom/2)':d=${segFrames}:s=1080x1920:fps=${fps}`;
+    case "panRight":
+      return `zoompan=z='1.08':x='(iw-iw/zoom)*${progress}':y='ih/2-(ih/zoom/2)':d=${segFrames}:s=1080x1920:fps=${fps}`;
+    case "dramaticPush":
+      return `zoompan=z='1.0+0.12*${progress}*${progress}':x='iw/2-(iw/zoom/2)':y='ih*0.45-(ih/zoom*0.45)':d=${segFrames}:s=1080x1920:fps=${fps}`;
+    case "shake":
+      return `zoompan=z='1.06':x='iw/2-(iw/zoom/2)+sin(${f}*0.95)*8':y='ih/2-(ih/zoom/2)+cos(${f}*1.25)*6':d=${segFrames}:s=1080x1920:fps=${fps}`;
+    case "static":
+      return `zoompan=z='1.02':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${segFrames}:s=1080x1920:fps=${fps}`;
+    case "zoomIn":
+    default:
+      return `zoompan=z='1.0+0.09*${progress}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${segFrames}:s=1080x1920:fps=${fps}`;
+  }
+}
+
+function buildDynamicYuvEffect(effect) {
+  switch (effect) {
+    case "flicker":
+      return "eq=brightness='-0.025+0.045*sin(18*t)*sin(5*t)':eval=frame";
+    case "lightning":
+      return "eq=brightness='if(lt(mod(t,3.4),0.12),0.24,0)':eval=frame";
+    default:
+      return null;
+  }
+}
+
 export async function renderSceneClip({
   imagePath,
-  fgPaths = null,
+  composedFrames = null,
   scene,
   outClipPath,
   jobDir,
-  fps = 24,
+  fps = 18,
   burnSubtitles = true,
   devanagariFontAvailable = false
 }) {
   const dur = Math.max(0.5, Number(scene.duration) || 4);
-  const frames = Math.max(12, Math.round(dur * fps));
+  const frames = Math.max(10, Math.round(dur * fps));
   const fadeDur = Math.min(0.32, Math.max(0.12, dur * 0.14));
 
-  const postFilters = [
-    buildMoodFilter(scene.mood),
-    buildEffectFilter(scene.effect)
-  ];
+  const validComposed = Array.isArray(composedFrames)
+    ? composedFrames.filter((p) => p && fs.existsSync(p))
+    : [];
+  const isComposed = validComposed.length > 0;
+
+  const postFilters = [];
+  if (isComposed) {
+    // Mood tint, rain, and vignette are already baked into composed SVGs for ultra-fast low-RAM rendering
+    const dynFx = buildDynamicYuvEffect(scene.effect);
+    if (dynFx) postFilters.push(dynFx);
+  } else {
+    postFilters.push(buildMoodFilter(scene.mood));
+    postFilters.push(buildEffectFilter(scene.effect));
+  }
 
   // Smooth transitions without losing exact duration
   if (scene.transition !== "cut") {
@@ -901,73 +1149,87 @@ export async function renderSceneClip({
   }
   postFilters.push("format=yuv420p");
 
-  const hasLayeredFg = Array.isArray(fgPaths) && fgPaths.length === 2 && fs.existsSync(fgPaths[0]) && fs.existsSync(fgPaths[1]);
+  const lowRamX264 = [
+    "-an",
+    "-c:v", "libx264",
+    "-preset", "ultrafast",
+    "-crf", "25",
+    "-tune", "animation",
+    "-threads", "1",
+    "-x264-params", "rc-lookahead=6:ref=1:bframes=0:scenecut=0:sync-lookahead=0",
+    "-pix_fmt", "yuv420p",
+    path.basename(outClipPath)
+  ];
 
+  let frameListRel = null;
   let ffmpegArgs;
-  if (hasLayeredFg) {
-    const mot = buildOverlayMotionExpr(scene, dur);
-    const bgChain = `[0:v]scale=1240:2204:force_original_aspect_ratio=increase,crop=1240:2204,setsar=1,${buildZoompanFilter(scene.camera, frames, fps)},trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS[bg]`;
-    const filterComplex = [
-      bgChain,
-      `[bg][1:v]overlay=x='${mot.x}':y='${mot.y}':eval=frame:enable='lt(mod(t,0.72),0.36)'[tmp1]`,
-      `[tmp1][2:v]overlay=x='${mot.x}':y='${mot.y}':eval=frame:enable='gte(mod(t,0.72),0.36)'[comp]`,
-      `[comp]${postFilters.join(",")}[vout]`
-    ].join(";");
+  if (validComposed.length >= 2) {
+    // Single concat playlist alternating pose A & pose B every segFrames (~0.44s) — 1 input stream, ultra-fast & low RAM
+    const segFrames = Math.max(6, Math.round(fps * 0.444));
+    const segCount = Math.max(1, Math.ceil(frames / segFrames));
+    frameListRel = `frames_${scene.index}.txt`;
+    const lines = [];
+    for (let idx = 0; idx < segCount; idx++) {
+      lines.push(`file '${path.basename(validComposed[idx % validComposed.length])}'`);
+    }
+    await fsp.writeFile(path.join(jobDir, frameListRel), lines.join("\n") + "\n", "utf8");
 
-    ffmpegArgs = [
-      "-y",
-      "-hide_banner",
-      "-loglevel", "error",
-      "-i", path.basename(imagePath),
-      "-loop", "1", "-t", dur.toFixed(3), "-i", path.basename(fgPaths[0]),
-      "-loop", "1", "-t", dur.toFixed(3), "-i", path.basename(fgPaths[1]),
-      "-filter_complex", filterComplex,
-      "-map", "[vout]",
-      "-r", String(fps),
-      "-frames:v", String(frames),
-      "-an",
-      "-c:v", "libx264",
-      "-preset", "veryfast",
-      "-crf", "24",
-      "-tune", "animation",
-      "-threads", "2",
-      "-pix_fmt", "yuv420p",
-      path.basename(outClipPath)
-    ];
-  } else {
-    const filters = [
-      "scale=1240:2204:force_original_aspect_ratio=increase",
-      "crop=1240:2204",
+    const vf = [
       "setsar=1",
-      buildZoompanFilter(scene.camera, frames, fps),
+      buildSingleStreamZoompan(scene.camera, frames, fps, segFrames),
+      "format=yuv420p",
       `trim=duration=${dur.toFixed(3)}`,
       "setpts=PTS-STARTPTS",
       ...postFilters
-    ];
+    ].join(",");
+
     ffmpegArgs = [
       "-y",
       "-hide_banner",
       "-loglevel", "error",
-      "-i", path.basename(imagePath),
+      "-f", "concat",
+      "-safe", "0",
+      "-i", frameListRel,
+      "-vf", vf,
+      "-r", String(fps),
+      "-frames:v", String(frames),
+      ...lowRamX264
+    ];
+  } else {
+    const filters = isComposed
+      ? [
+          "setsar=1",
+          buildZoompanFilter(scene.camera, frames, fps),
+          "format=yuv420p",
+          `trim=duration=${dur.toFixed(3)}`,
+          "setpts=PTS-STARTPTS",
+          ...postFilters
+        ]
+      : [
+          "scale=1080:1920:force_original_aspect_ratio=increase",
+          "crop=1080:1920",
+          "setsar=1",
+          buildZoompanFilter(scene.camera, frames, fps),
+          `trim=duration=${dur.toFixed(3)}`,
+          "setpts=PTS-STARTPTS",
+          ...postFilters
+        ];
+    ffmpegArgs = [
+      "-y",
+      "-hide_banner",
+      "-loglevel", "error",
+      "-i", path.basename(validComposed[0] || imagePath),
       "-vf", filters.join(","),
       "-r", String(fps),
       "-frames:v", String(frames),
-      "-an",
-      "-c:v", "libx264",
-      "-preset", "veryfast",
-      "-crf", "24",
-      "-tune", "animation",
-      "-threads", "2",
-      "-pix_fmt", "yuv420p",
-      path.basename(outClipPath)
+      ...lowRamX264
     ];
   }
 
-  await runProcess("ffmpeg", ffmpegArgs, { cwd: jobDir, timeoutMs: 120_000 });
+  await runProcess("ffmpeg", ffmpegArgs, { cwd: jobDir, timeoutMs: 180_000 });
 
-  if (assRel) {
-    await fsp.unlink(path.join(jobDir, assRel)).catch(() => {});
-  }
+  if (assRel) await fsp.unlink(path.join(jobDir, assRel)).catch(() => {});
+  if (frameListRel) await fsp.unlink(path.join(jobDir, frameListRel)).catch(() => {});
   return outClipPath;
 }
 
@@ -982,16 +1244,16 @@ export async function renderAnimatedVideoMp4({
   devanagariFontAvailable = false,
   onProgress
 }) {
-  const fps = 24;
+  const fps = 18;
   const clipNames = [];
   const total = story.scenes.length;
 
-  // Step 1: Render each animated scene clip independently (low RAM on Render Free)
+  // Step 1: Render each animated scene clip independently (low RAM on Render Free 512MB)
   for (let i = 0; i < total; i++) {
     const scene = story.scenes[i];
     const asset = sceneImages[i];
     const imagePath = typeof asset === "string" ? asset : asset?.bgPngPath;
-    const fgPaths = typeof asset === "string" ? null : asset?.fgPaths || null;
+    const composedFrames = typeof asset === "string" ? null : asset?.composedFrames || null;
     if (!imagePath || !fs.existsSync(imagePath)) {
       throw new Error(`Missing generated image for scene ${i + 1}.`);
     }
@@ -1002,12 +1264,12 @@ export async function renderAnimatedVideoMp4({
         phase: "animation",
         sceneIndex: i,
         sceneCount: total,
-        message: `Animating scene ${i + 1}/${total} (${scene.locationType || "scene"}, ${scene.camera}${fgPaths ? ", animated characters" : ""})...`
+        message: `Animating scene ${i + 1}/${total} (${scene.locationType || "scene"}, ${scene.camera}${composedFrames && composedFrames.length > 1 ? ", A/B pose motion" : ""})...`
       });
     }
     await renderSceneClip({
       imagePath,
-      fgPaths,
+      composedFrames,
       scene,
       outClipPath: clipPath,
       jobDir,

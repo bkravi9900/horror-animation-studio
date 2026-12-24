@@ -23,7 +23,7 @@ services:
       - key: GEMINI_IMAGE_MODEL
         value: gemini-2.5-flash-image
       - key: IMAGE_PROVIDER
-        value: auto
+        value: local_cartoon
       - key: RATE_LIMIT_PER_MIN
         value: "20"
       - key: MAX_UPLOAD_MB
