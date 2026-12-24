@@ -622,15 +622,17 @@ export function buildComposedSceneSvg(scene, characterMap, sceneIndex = 0, frame
   const charItems = placements.map((p, idx) => {
     const key = String(p?.name || "").trim().toLowerCase();
     const charObj = characterMap.get(key) || { name: p?.name || `Char ${idx + 1}`, role: p?.role || "character" };
-    const cxBase = typeof p.x === "number" ? p.x : (placements.length === 1 ? 0.5 : 0.28 + idx * 0.42);
-    const cyBase = typeof p.y === "number" ? p.y : 0.67;
+    const cxRaw = typeof p.x === "number" ? p.x : (placements.length === 1 ? 0.5 : 0.30 + idx * 0.40);
+    const cyRaw = typeof p.y === "number" ? p.y : 0.69;
+    const cxBase = Math.max(0.24, Math.min(0.76, cxRaw));
+    const cyBase = Math.max(0.64, Math.min(0.76, cyRaw));
     // Bake gentle alive motion between A/B frames so single-stream FFmpeg stays ultra-low RAM
     const motion = String(p?.motion || "bob");
     const dx = motion === "sway" ? (framePhase === 0 ? -12 : 12) : motion === "shake" ? (framePhase === 0 ? -6 : 6) : 0;
     const dy = motion === "none" ? 0 : (framePhase === 0 ? -10 : 8);
     const cx = Math.round(cxBase * 1080 + dx);
     const cy = Math.round(cyBase * 1920 + dy);
-    const sc = (typeof p.scale === "number" ? Math.max(0.65, Math.min(1.45, p.scale)) : 1.0) * 1.48;
+    const sc = (typeof p.scale === "number" ? Math.max(0.7, Math.min(1.25, p.scale)) : 1.0) * 1.42;
     const flipX = placements.length > 1 && idx % 2 === 1 ? -1 : 1;
     return `<g transform="translate(${cx},${cy}) scale(${(sc * flipX).toFixed(2)},${sc.toFixed(2)})">
       ${drawCharacterSvg(charObj, p, framePhase)}

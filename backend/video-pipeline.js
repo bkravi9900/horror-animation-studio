@@ -523,9 +523,9 @@ export function normalizeStoryTimestamps(rawStory, audioDurationSec, maxScenes =
         pose: String(c.pose || "idle").trim().slice(0, 30),
         action: String(c.action || "").trim().slice(0, 120),
         motion: String(c.motion || "bob").trim().slice(0, 30),
-        x: typeof c.x === "number" ? Math.max(0.1, Math.min(0.9, c.x)) : 0.5,
-        y: typeof c.y === "number" ? Math.max(0.3, Math.min(0.9, c.y)) : 0.68,
-        scale: typeof c.scale === "number" ? Math.max(0.5, Math.min(1.5, c.scale)) : 1.0
+        x: typeof c.x === "number" ? Math.max(0.24, Math.min(0.76, c.x)) : 0.5,
+        y: typeof c.y === "number" ? Math.max(0.64, Math.min(0.76, c.y)) : 0.69,
+        scale: typeof c.scale === "number" ? Math.max(0.7, Math.min(1.25, c.scale)) : 1.0
       }));
 
     const sceneProps = (Array.isArray(s.props) ? s.props : []).filter((p) => VALID_PROPS.has(p));
